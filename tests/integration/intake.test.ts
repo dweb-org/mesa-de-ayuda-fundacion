@@ -30,9 +30,14 @@ function signed(path: string, body: string, secret = SECRET): Request {
   });
 }
 
+// Case request_ids of this run: their intake_requests rows outlive the tickets.
+const caseRequestIds: string[] = [];
+
 function aCase(senderRef: string, overrides: Record<string, unknown> = {}) {
+  const requestId = randomUUID();
+  caseRequestIds.push(requestId);
   return {
-    request_id: randomUUID(),
+    request_id: requestId,
     sender_kind: "candidate",
     sender_ref: senderRef,
     name: "Ana Prueba",
@@ -76,7 +81,7 @@ afterAll(async () => {
   const results = await Promise.all([
     db.from("tickets").delete().like("sender_ref", `MDL-${run}-%`),
     db.from("ticket_events").delete().in("id", eraseEventIds),
-    db.from("intake_requests").delete().in("request_id", eraseRequestIds),
+    db.from("intake_requests").delete().in("request_id", [...eraseRequestIds, ...caseRequestIds]),
     db.from("rate_limits").delete().neq("key", ""),
   ]);
   for (const { error } of results) if (error) throw error;
@@ -192,6 +197,28 @@ describe("POST /api/intake/v1/cases", () => {
     expect(await res.json()).toEqual({ error: "invalid", fields: [] });
   });
 
+  it("Review Focus 1 at the limit: a repeat of the 5th case still gets 200 and no mail; a 6th new case gets 429", async () => {
+    const edgeRef = `MDL-${run}-EDGE`;
+    let fifth = aCase(edgeRef);
+    let fifthNumber = "";
+    for (let i = 0; i < 5; i++) {
+      fifth = aCase(edgeRef);
+      const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(fifth)));
+      expect(res.status).toBe(201);
+      fifthNumber = (await res.json()).number;
+    }
+    mail.mockClear();
+
+    const repeat = await postCase(signed("/api/intake/v1/cases", JSON.stringify(fifth)));
+    expect(repeat.status).toBe(200);
+    expect(await repeat.json()).toEqual({ number: fifthNumber });
+    expect(mail).not.toHaveBeenCalled();
+
+    const sixth = await postCase(signed("/api/intake/v1/cases", JSON.stringify(aCase(edgeRef))));
+    expect(sixth.status).toBe(429);
+    expect(await ticketsOf(edgeRef)).toHaveLength(5);
+  });
+
   it("refuses a 6th case in an hour for the same sender_ref with 429", async () => {
     const busyRef = `MDL-${run}-BUSY`;
     for (let i = 0; i < 5; i++) {
@@ -250,6 +277,33 @@ describe("POST /api/intake/v1/erase", () => {
     expect(await again.json()).toEqual({ deleted: 1 });
     expect(await ticketsOf(eraseRef)).toHaveLength(1);
     expect(await ticketsOf(keepRef)).toHaveLength(1);
+  });
+
+  it("a repeat of a case whose ticket was erased gets 410, creates nothing and sends no mail", async () => {
+    const goneRef = `MDL-${run}-GONE`;
+    const original = aCase(goneRef);
+    const created = await postCase(signed("/api/intake/v1/cases", JSON.stringify(original)));
+    expect(created.status).toBe(201);
+
+    const erase = { request_id: randomUUID(), sender_kind: "candidate", sender_ref: goneRef };
+    eraseRequestIds.push(erase.request_id);
+    const erased = await postErase(signed("/api/intake/v1/erase", JSON.stringify(erase)));
+    expect(await erased.json()).toEqual({ deleted: 1 });
+    const { data: events } = await db
+      .from("ticket_events")
+      .select("id")
+      .is("ticket_id", null)
+      .eq("kind", "erase")
+      .order("created_at", { ascending: false })
+      .limit(1);
+    eraseEventIds.push(...(events ?? []).map((event) => event.id as string));
+    mail.mockClear();
+
+    const retry = await postCase(signed("/api/intake/v1/cases", JSON.stringify(original)));
+    expect(retry.status).toBe(410);
+    expect(await retry.json()).toEqual({ error: "erased" });
+    expect(await ticketsOf(goneRef)).toHaveLength(0);
+    expect(mail).not.toHaveBeenCalled();
   });
 
   it("refuses an invalid erase request with 422", async () => {

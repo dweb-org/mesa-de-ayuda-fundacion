@@ -16,6 +16,13 @@ export class RequestIdInUseError extends Error {
   }
 }
 
+/** The case request was seen before, but its ticket has since been erased. */
+export class TicketErasedError extends Error {
+  constructor() {
+    super("erased");
+  }
+}
+
 const REQUEST_ID_IN_USE = "MA001";
 
 export const INTAKE_LIMITS = {
@@ -39,6 +46,36 @@ export function senderLimitKey(source: Source, senderRef: string): string {
   return `intake:sender:${source}:${createHash("sha256").update(senderRef).digest("hex")}`;
 }
 
+/**
+ * A case request already seen for this source, looked up before the per-sender
+ * rate limit so a site's retry always gets its answer: the ticket number, or
+ * "erased" when the ticket was deleted since. Null when the request is new.
+ */
+export async function findCaseRequest(
+  source: Source,
+  requestId: string,
+): Promise<{ number: string } | "erased" | null> {
+  const db = getSupabaseAdmin();
+  const { data: request, error } = await db
+    .from("intake_requests")
+    .select("ticket_id")
+    .eq("source", source)
+    .eq("request_id", requestId)
+    .eq("kind", "case")
+    .maybeSingle();
+  if (error) throw new Error(`intake_requests lookup failed: ${error.code}`);
+  if (!request) return null;
+  if (request.ticket_id === null) return "erased";
+  const { data: ticket, error: ticketError } = await db
+    .from("tickets")
+    .select("number")
+    .eq("id", request.ticket_id)
+    .maybeSingle();
+  if (ticketError) throw new Error(`tickets lookup failed: ${ticketError.code}`);
+  // Deleted between the two reads: the row's ticket_id is now null.
+  return ticket ? { number: ticket.number as string } : "erased";
+}
+
 export async function createTicketFromIntake(
   source: Source,
   input: IntakeCase,
@@ -60,7 +97,8 @@ export async function createTicketFromIntake(
   });
   if (error?.code === REQUEST_ID_IN_USE) throw new RequestIdInUseError();
   if (error) throw new Error(`create_ticket_from_intake failed: ${error.code}`);
-  const result = data as { number: string; created: boolean };
+  const result = data as { number: string; created: boolean } | { created: false; erased: true };
+  if ("erased" in result) throw new TicketErasedError();
   if (!result.created) return result;
 
   // After commit: mail never undoes the ticket. A failed sender email marks the

@@ -1,6 +1,7 @@
 // Shared steps of the signed intake routes. Order: read the raw body, verify
-// the signature, rate-limit, then validate. No response echoes a submitted value.
-import type { z } from "zod";
+// the signature, rate-limit (a case's repeat lookup sits between the per-source
+// and per-sender limits), then validate. No response echoes a submitted value.
+import { z } from "zod";
 import { verifySignedRequest, type Source } from "./signing";
 
 export function json(status: number, body: unknown): Response {
@@ -8,6 +9,8 @@ export function json(status: number, body: unknown): Response {
 }
 
 export const rateLimited = (): Response => json(429, { error: "rate_limited" });
+
+export const erased = (): Response => json(410, { error: "erased" });
 
 export function invalid(fields: string[]): Response {
   return json(422, { error: "invalid", fields });
@@ -34,6 +37,13 @@ export function senderRefOf(body: unknown): string | null {
   if (typeof body !== "object" || body === null) return null;
   const ref = (body as Record<string, unknown>).sender_ref;
   return typeof ref === "string" && ref.length >= 1 && ref.length <= 64 ? ref : null;
+}
+
+/** The request_id of a not-yet-validated body, when it is a UUID. */
+export function requestIdOf(body: unknown): string | null {
+  if (typeof body !== "object" || body === null) return null;
+  const parsed = z.uuid().safeParse((body as Record<string, unknown>).request_id);
+  return parsed.success ? parsed.data : null;
 }
 
 /** Validates a parsed body; on failure, the names of the bad fields (never their values). */
