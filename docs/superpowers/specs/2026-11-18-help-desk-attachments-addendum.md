@@ -1,6 +1,6 @@
 # Help Desk Addendum: Photo Attachments (v1.1)
 
-**Date:** 2026-11-18 · **Status:** draft for the owner's approval (Gate 1, GOV-AUTH-012) · **Amends:** `2026-11-18-help-desk-design.md` §2 (removes "Attachments" from the non-goals), §5.3, §5.5, §5.6, §5.8 · **Updates when approved:** `docs/design/api-contract.md`, `docs/design/interface-spec.md`, `docs/security/threat-model.md`
+**Date:** 2026-11-18 · **Status:** approved by the owner (Karina Vargas Rios) on 2026-11-18 as proposed (Gate 1, GOV-AUTH-012) · **Amends:** `2026-11-18-help-desk-design.md` §2 (removes "Attachments" from the non-goals), §5.3, §5.5, §5.6, §5.8 · **Updates when approved:** `docs/design/api-contract.md`, `docs/design/interface-spec.md`, `docs/security/threat-model.md`
 
 ## 1. Intent
 
@@ -163,5 +163,6 @@ These values are proposals:
 
 ## 9. Open questions for the owner
 
-1. **Limits:** are 3 images per message and 20 per ticket enough for the problems people report?
-2. **Data protection:** should attachments wait for the adviser's approval, or can they be built now and switched off by configuration until then? Proposed: build now, behind `ATTACHMENTS_ENABLED`, off by default.
+None left. The owner approved as proposed on 2026-11-18:
+1. **Limits:** 3 images per message and 20 per ticket.
+2. **Data protection:** build now, behind `ATTACHMENTS_ENABLED`, off by default until the data protection adviser approves.
