@@ -88,6 +88,5 @@
     "Claude reviewer subagent (plan Task 3)",
     "Claude whole-branch reviewer subagent"
   ],
-  "review_outcome": "APPROVE",
-  "description": "Final fix wave (2026-11-18, commits 56c686a..2b6a845) on top of the task commits; reviewed per task in the SDD ledger, whole-branch review \"yes with fixes\" answered by the fix wave. Verification by a non-author K082 session is a separate, pending step."
+  "description": "Final fix wave (2026-11-18, commits 56c686a..2b6a845) on top of the task commits; reviewed per task in the SDD ledger; the whole-branch review answered \"yes with fixes\", and the re-review of the fix wave found all findings addressed (a whole-branch APPROVE was not given, so no review_outcome is recorded here; the field is left for the non-author verifier). Verification by a non-author K082 session is a separate, pending step."
 }

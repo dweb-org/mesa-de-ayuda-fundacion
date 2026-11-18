@@ -3,7 +3,7 @@
 ## 1. Scope
 
 - **System:** the help desk for the foundation's recruitment and volunteering sites. Candidates, volunteers and recruitment managers send cases; the owner answers them in one place.
-- **Version:** 0.2 (2026-11-18: ASVS level chosen by the owner; login limits, HSTS and case-link rules updated in the final fix wave).
+- **Version:** 0.3 (2026-11-18: owner follow-up decisions on the login limits and HSTS; 0.2: ASVS level chosen by the owner; login limits, HSTS and case-link rules updated in the final fix wave).
 - **Date:** 2026-11-18.
 - **Authors:** Claude (agent), for the owner.
 - **Reviewers:** to be named by the owner.
@@ -80,8 +80,8 @@ Personal data is stored with providers outside Colombia (Supabase, Vercel). The 
 | Service key in a browser bundle | `server-only` modules, `check:keys` after build, CI |
 | Cross-staff or anonymous database access | RLS on every table, probes as tests |
 | Personal data in logs or URLs | Rule 7; logs name ticket number and source only. A 500 logs one allow-listed code (`src/server/log-codes.ts`: operation and database code, ZodError field paths, or a PostgREST code), never a value or token |
-| Staff password guessing (brute force) | Before `signInWithPassword`, `hit_rate_limit` allows 20 attempts per 15 minutes per client IP (`x-real-ip`, else the first `x-forwarded-for` entry, which Vercel sets) and 5 per 15 minutes per SHA-256 of the lowercased email; both keys are hashed, never stored raw. Over either limit, the same generic message as a wrong password; a counter failure refuses the attempt. Supabase Auth's own per-IP limit sees only the server's IP when login goes through the app, so it acts as one global limit and is not relied on. Minimum password length 12 (local `supabase/config.toml`; the hosted project's Auth setting is set to 12 in Task 7) |
-| Downgrade to HTTP, or framing | The project sets `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload` itself in `next.config.ts` (not left to the platform), plus the CSP of ADR-0001 with `frame-ancestors 'none'` and `X-Frame-Options: DENY`; `poweredByHeader: false` |
+| Staff password guessing (brute force) | Before `signInWithPassword`, three limits are checked (owner decision, Karina Vargas Rios, 2026-11-18): 20 attempts per 15 minutes per client IP (`x-real-ip`, else the first `x-forwarded-for` entry, which Vercel sets; counts every attempt); 5 failed sign-ins per 15 minutes per email and IP together; and 60 failed sign-ins per hour per email from anywhere. A success never counts towards the email limits. Failures are recorded after a failed `signInWithPassword` (or a user outside `staff`). Keys are HMAC-SHA256 values under the server secret `LOGIN_LIMIT_SECRET`, never the raw email or IP and not an unsalted hash; without the secret, or if the counter fails, the attempt is refused. Over a limit, the same generic message as a wrong password. Supabase Auth's own per-IP limit sees only the server's IP when login goes through the app, so it acts as one global limit and is not relied on. Minimum password length 12 (local `supabase/config.toml`; the hosted project's Auth setting is set to 12 in Task 7) |
+| Downgrade to HTTP, or framing | The project sets `Strict-Transport-Security: max-age=63072000; includeSubDomains` itself in `next.config.ts` (not left to the platform; no `preload`, and only for the dedicated help desk subdomain, never the foundation's apex domain: owner decision, Karina Vargas Rios, 2026-11-18), plus the CSP of ADR-0001 with `frame-ancestors 'none'` and `X-Frame-Options: DENY`; `poweredByHeader: false` |
 | Data kept too long | Auto-close timers and deletion 12 months after `closed_at` or `last_activity_at` |
 | SMTP down or slow at intake | Emails go out after the response (`after()`), so a site never waits on SMTP. The ticket is created with `notify_failed_at` set; only the sender's sent email clears it, and only while its link is still the newest. Each email is bounded by `MAIL_SEND_BUDGET_MS` (at most 15 000 ms). "Reissue link" resends |
 
@@ -97,7 +97,7 @@ Version 1 has staff login with email and password only, following ADR-014 sectio
 
 ### Accepted: targeted login lockout
 
-The per-email limit means that anyone who knows a staff email can keep that account locked by trying 5 wrong passwords every 15 minutes. The lock ends 15 minutes after the last attempt and never reaches Supabase, so the password is not at risk. With one staff user and an unpublished address the risk is small and accepted. Revisit if it happens, or when a second staff user exists (per-IP limits alone, or CAPTCHA on login).
+The tight limit is keyed on email and IP together, so someone who only knows a staff email can lock that email for their own IP, not for the staff member's. They could still lock out the staff member only by sharing the staff member's IP (for example the same office network), and the lock ends 15 minutes after the last failure. The per-email cap of 60 failures per hour from anywhere does lock the account for everyone, but only an attacker who sustains about one failure a minute across many IPs reaches it, and it never reaches Supabase, so the password is not at risk. With one staff user and an unpublished address the remaining risk is small and accepted. Revisit if it happens, or when a second staff user exists (CAPTCHA on login).
 
 ### Open items
 

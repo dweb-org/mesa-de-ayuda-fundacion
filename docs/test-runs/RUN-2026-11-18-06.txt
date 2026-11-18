@@ -1,0 +1,38 @@
+run_id: RUN-2026-11-18-06
+tasks: TASK-004, TASK-005
+approval: APR-001
+session: owner follow-up round (implementer; not a K082 verifier)
+purpose: owner follow-up decisions of 2026-11-18: login limits keyed on email+IP counting failures only (HMAC keys, peek_rate_limit migration), HSTS without preload, malformed MAIL_SEND_BUDGET_MS no longer throws; production build served by next start
+command: `npm run check`; `npm run test:integration`; `npx supabase@3.1.0 test db`; `npx next build` then `npx next start -p 3101 &` and `curl -sI http://127.0.0.1:3101/login` filtered with `grep -v -i '^set-cookie\|^date:\|^etag'`; then stopped the server
+cwd: repository root (branch feat/help-desk-app)
+head_commit: ce56eeb
+code_state: ce56eeb plus the uncommitted follow-up changes later committed in this round
+environment: local, Linux WSL2; local Supabase stack (Docker, supabase CLI 3.1.0); mail and Turnstile stubbed in tests; no cloud project
+exit_code: 0
+summary: npm run check passed (18 unit files, 103 tests; build; check:keys); test:integration 5 files, 66 tests passed; supabase test db 10 files, 99 tests PASS; /login returns Strict-Transport-Security: max-age=63072000; includeSubDomains (no preload)
+----- output (verbatim excerpts; home directory written as ~, ANSI colours removed) -----
+npm run check: Test Files 18 passed (18); Tests 103 passed (103); Compiled successfully; check:keys: no service key in .next/static.
+npm run test:integration: Test Files 5 passed (5); Tests 66 passed (66)
+npx supabase@3.1.0 test db: Files=10, Tests=99; Result: PASS
+$ curl -sI http://127.0.0.1:3101/login
+HTTP/1.1 200 OK
+Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' http://127.0.0.1:54321; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+X-Content-Type-Options: nosniff
+Referrer-Policy: strict-origin-when-cross-origin
+X-Frame-Options: DENY
+Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+Strict-Transport-Security: max-age=63072000; includeSubDomains
+Vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding
+x-nextjs-cache: HIT
+x-nextjs-prerender: 1
+x-nextjs-prerender: 1
+link: </_next/static/media/07c7676b89ed2778-s.p.2bn3s6zvc0dyp.woff2>; rel=preload; as="font"; crossorigin=""; type="font/woff2"
+x-nextjs-stale-time: 300
+Cache-Control: s-maxage=31536000
+Content-Type: text/html; charset=utf-8
+Content-Length: 16668
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+
+next start: stopped

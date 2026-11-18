@@ -42,7 +42,7 @@ Rules for later work: no new script origin, inline handler or HTML rendering of 
 - Cost class: none (configuration).
 - Revisit when any of these happens: a second third-party script; rendering rich text or HTML; Next.js offering nonces compatible with PPR, or SRI leaving experimental; before the help desk handles more than one administrator; or at the next security review.
 - Rollback: remove or relax the header in `next.config.ts`; covered by `tests/unit/security-headers.test.ts`.
-- HSTS: the project sets `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload` itself in the same `headers()` rule, rather than relying on the platform, and turns off `X-Powered-By` (`poweredByHeader: false`). `preload` and `includeSubDomains` commit every subdomain of the help desk's host to HTTPS for two years; adding the domain to the browsers' preload list is a separate, deliberate step (not taken). Whether production deploys need a separate gate is decided in Task 7, not here.
+- HSTS: the project sets `Strict-Transport-Security: max-age=63072000; includeSubDomains` itself in the same `headers()` rule, rather than relying on the platform, and turns off `X-Powered-By` (`poweredByHeader: false`). `includeSubDomains` commits every subdomain of the help desk's host to HTTPS for two years. Owner decision (Karina Vargas Rios, 2026-11-18): no `preload`, and the header is for the dedicated help desk subdomain only, never for the foundation's apex domain. Whether production deploys need a separate gate is decided in Task 7, not here.
 
 ## Status history
 

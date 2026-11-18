@@ -31,7 +31,7 @@ Each screen uses only the operations of plan Tasks 3–5. Every screen has the s
 | 7 | Volunteer form (voluntariado) | Email, category, subject, message, Turnstile | As 5 |
 | 8 | Email "Recibimos tu caso SOP-000123" | Short text and a "Ver tu caso" button with the link | — |
 | 9 | Email "Tienes una respuesta en tu caso SOP-000123" | One line saying there is an answer, and a "Ver tu caso" button. **Never the answer text.** The mockup's filler text is replaced by this | — |
-| 10 | Owner notification | "Nuevo caso SOP-000123 (Reclutamiento)" or "Nueva respuesta en SOP-000123". No name, email or case text | — |
+| 10 | Owner notification | "Nuevo caso SOP-000123 (Reclutamiento)" or "Nueva respuesta en SOP-000123 (Reclutamiento|Voluntariado)". No name, email or case text | — |
 
 Screens 5–7 are built by the two PHP sites in their own style (the second plan). The help desk builds screens 1–4 and the email templates 8–10.
 

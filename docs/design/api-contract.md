@@ -11,7 +11,7 @@ This contract is the source of truth for every operation the help desk exposes. 
 - **Status codes:** 200 OK, 201 created, 401 unauthenticated, 404 not found (case routes: every invalid link), 409 conflict (closed case), 410 gone (erased), 422 invalid input, 429 rate limited, 500 internal.
 - **Logs (rule 7):** a 500 logs one line with a safe code from `src/server/log-codes.ts` (the operation and database code, ZodError field paths, or a PostgREST code; otherwise `unexpected`). No value, token, name, email or case text is logged.
 - **Versioning:** the intake API is versioned in the path (`/api/intake/v1/…`). A breaking change gets `/v2/` alongside `/v1/`, and `/v1/` stays until both sites have moved. The case routes and staff actions are used only by this app's own pages and are not versioned.
-- **Types:** the zod schemas in `src/server/intake-schema.ts` (intake), `src/server/case-access.ts` and `src/server/staff.ts` are the machine-readable source; TypeScript types are inferred from them. There is no OpenAPI file (API-ENG-004: open decision 1).
+- **Types:** the zod schemas in `src/server/intake-schema.ts` (intake), `src/server/case-access.ts` and `src/server/staff.ts` are the machine-readable source; TypeScript types are inferred from them. There is no OpenAPI file (API-ENG-004: decided, section 7).
 
 ## 2. Signed intake API (server to server)
 
@@ -165,7 +165,7 @@ Next.js Server Actions are public endpoints (SEC-NEXT-001). Each of the four tic
 | `setStatus` (`staff-actions.ts`) | Staff | `number`, `status` (one of the five statuses) | `{ ok: true }` or `{ ok: false, error }`. `resolved` stamps `resolved_at`; `closed` stamps `closed_at`; an open status clears both |
 | `reissueLink` (`staff-actions.ts`) | Staff | `number` | `{ ok: true, mailed }` or `{ ok: false, error }`. Revokes **every** earlier link, issues one and emails it as `Recibimos tu caso SOP-…`. The only action that revokes links |
 | `deleteTicket` (`staff-actions.ts`) | Staff | `number` | `{ ok: true }` or `{ ok: false, error }`. Deletes the ticket with its messages, links and events; the audit keeps only the number and the actor |
-| `signIn` (`auth-actions.ts`) | Anyone (the login form) | `FormData` with `email` (valid, ≤ 254, surrounding spaces ignored) and `password` (1–1024) | Redirects to `/inbox` on success. Otherwise `{ error: "Correo o contraseña incorrectos.", email }` for every failure alike: bad input, wrong password, user not in `staff`, or over a limit. Limits run before Supabase sees the password: 20 attempts per 15 minutes per client IP (`x-real-ip`, else the first `x-forwarded-for` entry) and 5 per 15 minutes per SHA-256 of the lowercased email; both keys are hashed; a counter failure refuses the attempt |
+| `signIn` (`auth-actions.ts`) | Anyone (the login form) | `FormData` with `email` (valid, ≤ 254, surrounding spaces ignored) and `password` (1–1024) | Redirects to `/inbox` on success. Otherwise `{ error: "Correo o contraseña incorrectos.", email }` for every failure alike: bad input, wrong password, user not in `staff`, or over a limit. Limits are checked before Supabase sees the password: 20 attempts per 15 minutes per client IP (`x-real-ip`, else the first `x-forwarded-for` entry), and, counting only failed sign-ins, 5 per 15 minutes per email and IP together and 60 per hour per email; a success never counts. Keys are HMAC-SHA256 under `LOGIN_LIMIT_SECRET` (never raw values); a missing secret or a counter failure refuses the attempt |
 | `signOut` (`auth-actions.ts`) | Anyone | none | Ends the session and redirects to `/login` |
 
 **Expected latency:** `staffReply` (a reply) and `reissueLink` wait for their email, so up to `MAIL_SEND_BUDGET_MS` (15 s) when SMTP is slow; the others are one or two database calls.
@@ -180,10 +180,12 @@ Next.js Server Actions are public endpoints (SEC-NEXT-001). Each of the four tic
 | Supabase (Postgres, Auth) | Outbound | Service-role key in `src/server/**` only; staff sessions for `is_staff()` | No retry; errors answer 500 or `failed` with a logged code |
 | Vercel Cron → `/api/cron/daily` | Inbound | `CRON_SECRET` bearer | The next daily run |
 
-## 7. Open decisions for the owner
+## 7. Decisions of the owner
 
-1. **Machine-readable contract (API-ENG-004):** no OpenAPI file in version 1; the zod schemas are the source. Add one if a third caller appears.
-2. **Body comparison on repeats:** a repeated `request_id` returns the stored result without comparing bodies. A site that reuses a `request_id` for a different case gets the first case's number. Keep, or reject a mismatching body with 422?
+Both open decisions were decided by Karina Vargas Rios on 2026-11-18:
+
+1. **Machine-readable contract (API-ENG-004): decided.** No OpenAPI file; this markdown contract is authoritative (the zod schemas are the machine-readable source of the types). Add one if a third caller appears.
+2. **Body comparison on repeats: decided.** A repeated `request_id` returns the stored result without comparing bodies. A site that reuses a `request_id` for a different case gets the first case's number.
 
 ## 8. Limitations
 

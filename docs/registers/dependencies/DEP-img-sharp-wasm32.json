@@ -12,8 +12,8 @@
   "licence": "Apache-2.0 AND LGPL-3.0-or-later AND MIT",
   "licence_review": {
     "list": "review",
-    "condition": "Optional platform binary of sharp 0.35.5, an optionalDependency of next 16.4.6 (npm ls sharp: next > sharp), used only by Next.js's built-in image optimizer. This app does not use next/image and sets no `images` option in next.config.ts, so no code path loads sharp; on Vercel, image optimization runs on Vercel's own service, not in this app's functions. The app is a hosted service: the binaries are not conveyed to users, which is what triggers LGPL-3.0's obligations; libvips is unmodified and loaded as a separate shared library. Accepted on condition that this stays true: revisit if the app starts using next/image or `images`, ships a distributed artifact (for example a Docker image or `output: standalone` given to others), or modifies libvips.",
-    "reviewer": "Claude (agent), final fix wave; owner confirmation pending",
+    "condition": "Optional platform binary of sharp 0.35.5, an optionalDependency of next 16.4.6 (npm ls sharp: next > sharp), used only by Next.js's built-in image optimizer. This app does not use next/image and sets no `images` option in next.config.ts, so no code path loads sharp; on Vercel, image optimization runs on Vercel's own service, not in this app's functions. The app is a hosted service: the binaries are not conveyed to users, which is what triggers LGPL-3.0's obligations; libvips is unmodified and is compiled into the WebAssembly module of this package (it is not loaded as a separate shared library). Accepted on condition that this stays true: revisit if the app starts using next/image or `images`, ships a distributed artifact (for example a Docker image or `output: standalone` given to others), or modifies libvips.",
+    "reviewer": "Claude (agent), final fix wave; owner confirmed by Karina Vargas Rios on 2026-11-18, wording corrected",
     "reviewed_at": "2026-11-18"
   },
   "maintenance": {
