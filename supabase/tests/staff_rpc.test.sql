@@ -1,5 +1,5 @@
 begin;
-select plan(14);
+select plan(17);
 
 -- Only the service role runs the staff write functions; the server checks
 -- is_staff() through the caller's session before calling them.
@@ -45,8 +45,17 @@ select ok(public.staff_set_status('SOP-900101', '00000000-0000-0000-0000-0000000
 select ok((select closed_at is not null and resolved_at is not null from public.tickets where number = 'SOP-900101'),
   'closed stamps closed_at and keeps resolved_at');
 
+-- Issuing a link marks the ticket in the same transaction; a note does not.
+update public.tickets set notify_failed_at = null where number = 'SOP-900101';
+select public.staff_reply('SOP-900101', '00000000-0000-0000-0000-0000000000d1', 'Nota', true, null, null);
+select is((select notify_failed_at from public.tickets where number = 'SOP-900101'), null, 'a note leaves the mark alone');
+select public.staff_reply('SOP-900101', '00000000-0000-0000-0000-0000000000d1', 'Hola', false, null, repeat('4', 64));
+select isnt((select notify_failed_at from public.tickets where number = 'SOP-900101'), null, 'a reply with a new link sets the mark');
+
 -- Reissue revokes every active link and adds one.
+update public.tickets set notify_failed_at = null where number = 'SOP-900101';
 select public.staff_reissue_link('SOP-900101', '00000000-0000-0000-0000-0000000000d1', repeat('3', 64));
+select isnt((select notify_failed_at from public.tickets where number = 'SOP-900101'), null, 'reissue sets the mark');
 select is(
   (select array_agg(left(token_hash, 1) order by token_hash) from public.case_links
    where ticket_id = '00000000-0000-0000-0000-0000000000d2' and revoked_at is null),

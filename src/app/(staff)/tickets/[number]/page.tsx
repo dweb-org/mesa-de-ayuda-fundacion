@@ -86,7 +86,8 @@ async function TicketContent({ params }: { params: PageProps<"/tickets/[number]"
           <p className="text-sm text-muted-foreground">{ticket.number}</p>
           <h1 className="text-2xl/8 font-semibold break-words">{ticket.subject}</h1>
         </div>
-        <StatusSelect number={ticket.number} status={ticket.status} />
+        {/* Keyed by status so a refresh after a reply or status change remounts it with the new value. */}
+        <StatusSelect key={ticket.status} number={ticket.number} status={ticket.status} />
       </header>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">

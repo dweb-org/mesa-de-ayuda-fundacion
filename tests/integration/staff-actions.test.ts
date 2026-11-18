@@ -3,7 +3,7 @@
 // user's own session, exactly as the server actions do. Mail is stubbed.
 import { randomBytes, randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/server/mail", () => ({ sendMail: vi.fn(async () => {}) }));
 
@@ -256,8 +256,8 @@ describe("reissueLink", () => {
     expect((await ticketRow(t.id))?.notify_failed_at).toBeNull();
   });
 
-  it("keeps notify_failed_at set when the new link's mail fails", async () => {
-    const t = await aTicket({ notify_failed_at: new Date().toISOString() });
+  it("sets notify_failed_at when the new link's mail fails (starting unmarked)", async () => {
+    const t = await aTicket();
     mail.mockRejectedValue(new Error("SMTP down"));
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await reissueLink(staffDb, t.number)).toEqual({ ok: true, mailed: false });
@@ -267,6 +267,59 @@ describe("reissueLink", () => {
     const { data: old } = await db.from("case_links").select("revoked_at").eq("token_hash", hashToken(t.token)).single();
     expect(old?.revoked_at).not.toBeNull();
   });
+});
+
+/** A mail stub that never settles, and a short send budget, for one test. */
+function hangingMail() {
+  vi.stubEnv("MAIL_SEND_BUDGET_MS", "200");
+  mail.mockImplementation(() => new Promise<void>(() => {}));
+  return vi.spyOn(console, "error").mockImplementation(() => {});
+}
+
+/** A mail stub that waits until released, so the test can look at the row mid-send. */
+function heldMail() {
+  let release: () => void = () => {};
+  let started: () => void = () => {};
+  const sending = new Promise<void>((resolve) => (started = resolve));
+  mail.mockImplementation(
+    () =>
+      new Promise<void>((resolve) => {
+        release = resolve;
+        started();
+      }),
+  );
+  return { sending, release: () => release() };
+}
+
+describe("'correo no enviado' is set with the new link, before any email is tried", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  for (const [label, act] of [
+    ["a reply", (n: string) => staffReply(staffDb, n, "Hola", false)],
+    ["a reissue", (n: string) => reissueLink(staffDb, n)],
+  ] as const) {
+    it(`${label}: the mark is already set while the email is being sent, and cleared once it is sent`, async () => {
+      const t = await aTicket();
+      const held = heldMail();
+      const done = act(t.number);
+      await held.sending;
+      // Had the function died here, the old link would be revoked and the mark would say so.
+      expect((await ticketRow(t.id))?.notify_failed_at).not.toBeNull();
+      held.release();
+      expect(await done).toEqual({ ok: true, mailed: true });
+      expect((await ticketRow(t.id))?.notify_failed_at).toBeNull();
+    });
+
+    it(`${label}: an email that never answers within the budget leaves the mark set (starting unmarked)`, async () => {
+      const t = await aTicket();
+      const log = hangingMail();
+      expect(await act(t.number)).toEqual({ ok: true, mailed: false });
+      log.mockRestore();
+      expect((await ticketRow(t.id))?.notify_failed_at).not.toBeNull();
+    });
+  }
 });
 
 describe("deleteTicket", () => {

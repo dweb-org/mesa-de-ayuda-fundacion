@@ -53,19 +53,18 @@ async function trySend(to: string, mail: { subject: string; text: string }): Pro
   }
 }
 
-async function setNotifyFailed(number: string, failedAt: Date | null): Promise<void> {
-  const { error } = await getSupabaseAdmin()
-    .from("tickets")
-    .update({ notify_failed_at: failedAt?.toISOString() ?? null })
-    .eq("number", number);
-  if (error) console.error(`staff: notify flag not updated for ${number}`);
+/** Clears "correo no enviado" once the email with the ticket's new link is sent. */
+async function clearNotifyFailed(number: string): Promise<void> {
+  const { error } = await getSupabaseAdmin().from("tickets").update({ notify_failed_at: null }).eq("number", number);
+  if (error) console.error(`staff: mail sent but flag not cleared for ${number}`);
 }
 
 /**
  * A reply (internal false) or an internal note. A reply issues a new case link,
  * revoking the ticket's earlier ones in the same transaction (one active link
  * per ticket; only hashes are stored, so an old token cannot be resent), and
- * emails it. A sent email clears "correo no enviado"; a failed one sets it.
+ * emails it. The RPC sets "correo no enviado" with the new link; only a sent
+ * email clears it, so a failure, a timeout or a crash leaves it set.
  * A note sends nothing and leaves the links and the mark alone.
  */
 export async function staffReply(
@@ -102,10 +101,9 @@ export async function staffReply(
 
   const { contact_email } = data as { contact_email: string };
   const mailed = await trySend(contact_email, staffReplyEmail(input.data.number, caseLink(input.data.number, link.token)));
-  // The emailed link is now the ticket's only active one: a sent email means the
-  // sender holds a working link (clear the mark); a failed one means they may not.
-  if (!mailed) console.error(`staff: reply mail not sent for ${input.data.number}`);
-  await setNotifyFailed(input.data.number, mailed ? null : new Date());
+  // The RPC set the mark with the new link; only a sent email clears it.
+  if (mailed) await clearNotifyFailed(input.data.number);
+  else console.error(`staff: reply mail not sent for ${input.data.number}`);
   return { ok: true, mailed };
 }
 
@@ -127,8 +125,9 @@ export async function setStatus(session: SupabaseClient, number: string, status:
 }
 
 /**
- * Revokes every active link, creates one and emails it. notify_failed_at is
- * cleared only after that email is sent; if it fails, the mark stays.
+ * Revokes every active link, creates one and emails it. The RPC sets
+ * notify_failed_at in the same transaction; it is cleared only after that
+ * email is sent, so a failure, a timeout or a crash leaves it set.
  */
 export async function reissueLink(session: SupabaseClient, number: string): Promise<ActionResult<{ mailed: boolean }>> {
   const userId = await staffUserId(session);
@@ -148,7 +147,7 @@ export async function reissueLink(session: SupabaseClient, number: string): Prom
   if (data === null) return notFound;
   const { contact_email } = data as { contact_email: string };
   const mailed = await trySend(contact_email, caseCreatedEmail(input.data, caseLink(input.data, token)));
-  if (mailed) await setNotifyFailed(input.data, null);
+  if (mailed) await clearNotifyFailed(input.data);
   else console.error(`staff: reissued link mail not sent for ${input.data}`);
   return { ok: true, mailed };
 }

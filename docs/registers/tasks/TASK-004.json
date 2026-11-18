@@ -27,7 +27,8 @@
     "src/app/globals.css",
     "supabase/migrations/20261118000006_one_active_link.sql",
     "next.config.ts",
-    "src/server/ (server-only imports)"
+    "src/server/ (server-only imports)",
+    "supabase/migrations/20261118000007_mark_until_link_mailed.sql"
   ],
   "approval_id": "APR-001",
   "requirement_ids": [
