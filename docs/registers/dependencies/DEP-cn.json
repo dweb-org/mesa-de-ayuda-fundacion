@@ -1,0 +1,29 @@
+{
+  "id": "DEP-cn",
+  "package": "cn",
+  "ecosystem": "npm",
+  "manifest": "package.json",
+  "version": "0.5.2",
+  "dependency_type": "runtime",
+  "need": "Merges Tailwind class names in the cn() helper (src/lib/utils.ts), used by every shadcn/ui component, for example src/components/ui/button.tsx. shadcn@4.23.0 emits it by design: its CLI (node_modules/shadcn/dist) references the package and generates `export { cn } from \"cn\"`, so the generated components expect it.",
+  "alternatives": [
+    "clsx + tailwind-merge (the classic shadcn helper): two packages instead of one, works, but diverges from what shadcn 4.23.0 generates and every later `shadcn add` expects",
+    "Writing a class merger in-house: more code to own and test, no benefit",
+    "Plain string joining: no Tailwind conflict resolution"
+  ],
+  "licence": "MIT",
+  "maintenance": {
+    "last_release": "2026-11-02",
+    "maintainers": 1,
+    "note": "Published by the shadcn maintainer (m@shadcn.com); repository github.com/shadcn-ui/cn. Single maintainer, young package (0.x)."
+  },
+  "vulnerabilities": {
+    "checked_at": "2026-11-18",
+    "tool": "npm audit",
+    "known": [],
+    "note": "No advisory for cn. npm audit reports a moderate minimatch advisory (GHSA-g3hv-75wg-m249) through shadcn's @ts-morph/common, a dev-time CLI dependency, not cn."
+  },
+  "recorded_at": "2026-11-18",
+  "recorded_by": "Claude (agent)",
+  "task_ids": ["TASK-001"]
+}
