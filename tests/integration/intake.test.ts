@@ -120,6 +120,8 @@ describe("POST /api/intake/v1/cases", () => {
     const { data: links } = await db.from("case_links").select("token_hash").eq("ticket_id", ticket.id);
     expect(links).toHaveLength(1);
     expect(await countWhere("ticket_events", "ticket_id", ticket.id)).toBe(1);
+    // Marked at creation, cleared only once the sender's email went out.
+    expect(ticket.notify_failed_at).toBeNull();
 
     expect(mail).toHaveBeenCalledTimes(2);
     const toSender = mail.mock.calls.find(([to]) => to === input.email);
@@ -172,6 +174,34 @@ describe("POST /api/intake/v1/cases", () => {
         expect(line).not.toContain(value);
       }
     }
+  });
+
+  it("Review Focus 5: a sender mail that never resolves leaves notify_failed_at set, and the response is bounded", async () => {
+    process.env.MAIL_SEND_BUDGET_MS = "200";
+    const hangRef = `MDL-${run}-HANG`;
+    const hanging = aCase(hangRef);
+    mail.mockImplementation((to) => (to === hanging.email ? new Promise<void>(() => {}) : Promise.resolve()));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const started = Date.now();
+    const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(hanging)));
+    expect(res.status).toBe(201);
+    expect(Date.now() - started).toBeLessThan(5000);
+    const [ticket] = await ticketsOf(hangRef);
+    expect(ticket.notify_failed_at).not.toBeNull();
+    delete process.env.MAIL_SEND_BUDGET_MS;
+  });
+
+  it("an owner notice failure neither sets nor clears the sender flag", async () => {
+    const ownerRef = `MDL-${run}-OWNER`;
+    mail.mockImplementation((to) =>
+      to === process.env.OWNER_NOTIFY_EMAIL ? Promise.reject(new Error("owner down")) : Promise.resolve(),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(aCase(ownerRef))));
+    expect(res.status).toBe(201);
+    const [ticket] = await ticketsOf(ownerRef);
+    expect(ticket.notify_failed_at).toBeNull();
   });
 
   it("Review Focus 4: an over-limit message gets 422 and creates no ticket", async () => {

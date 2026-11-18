@@ -35,3 +35,12 @@ export function signingSecret(source: keyof typeof SECRET_NAMES): string | null 
   const value = process.env[SECRET_NAMES[source]];
   return value ? value : null;
 }
+
+/**
+ * Longest time intake waits for each email before answering (ms). The default
+ * covers the transport's connection and greeting timeouts; the ticket stays
+ * marked until the sender's email is confirmed sent.
+ */
+export function mailSendBudgetMs(): number {
+  return z.coerce.number().int().positive().default(20_000).parse(process.env.MAIL_SEND_BUDGET_MS || undefined);
+}

@@ -1,7 +1,7 @@
 // Intake: create a ticket from a signed case, and erase a sender's tickets.
 // Logs name only the ticket number and the source (rule 7).
 import { createHash } from "node:crypto";
-import { appUrl, ownerNotifyAddress } from "./env";
+import { appUrl, mailSendBudgetMs, ownerNotifyAddress } from "./env";
 import type { EraseRequest, IntakeCase } from "./intake-schema";
 import { sendMail } from "./mail";
 import { caseCreatedEmail, ownerNotifyEmail } from "./mail-templates";
@@ -76,6 +76,19 @@ export async function findCaseRequest(
   return ticket ? { number: ticket.number as string } : "erased";
 }
 
+/** Runs send, rejecting when it has not finished within ms. */
+async function withinBudget(ms: number, send: () => Promise<void>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("mail_timeout")), ms);
+  });
+  try {
+    await Promise.race([send(), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function createTicketFromIntake(
   source: Source,
   input: IntakeCase,
@@ -101,27 +114,28 @@ export async function createTicketFromIntake(
   if ("erased" in result) throw new TicketErasedError();
   if (!result.created) return result;
 
-  // After commit: mail never undoes the ticket. A failed sender email marks the
-  // ticket so the inbox shows "correo no enviado" and "reenviar enlace" retries.
-  // A missing mail setting counts as a failed send, not as a failed intake.
+  // After commit: mail never undoes the ticket. The ticket was created with
+  // notify_failed_at set (the inbox shows "correo no enviado"); only a
+  // confirmed sender email clears it. A missing mail setting, a failure or a
+  // send that outlasts the budget leaves it set. The owner's notice never
+  // touches the flag.
   const { number } = result;
+  const budgetMs = mailSendBudgetMs();
   const [toSender, toOwner] = await Promise.allSettled([
-    (async () => {
+    withinBudget(budgetMs, async () => {
       const mail = caseCreatedEmail(number, `${appUrl()}/c/${number}#k=${token}`);
       await sendMail(input.email, mail.subject, mail.text);
-    })(),
-    (async () => {
+    }),
+    withinBudget(budgetMs, async () => {
       const mail = ownerNotifyEmail(number, source, "nuevo");
       await sendMail(ownerNotifyAddress(), mail.subject, mail.text);
-    })(),
+    }),
   ]);
-  if (toSender.status === "rejected") {
+  if (toSender.status === "fulfilled") {
+    const { error: clearError } = await db.from("tickets").update({ notify_failed_at: null }).eq("number", number);
+    if (clearError) console.error(`intake: sender mail sent but flag not cleared for ${number} (${source})`);
+  } else {
     console.error(`intake: sender mail not sent for ${number} (${source})`);
-    const { error: markError } = await db
-      .from("tickets")
-      .update({ notify_failed_at: new Date().toISOString() })
-      .eq("number", number);
-    if (markError) console.error(`intake: could not mark notify_failed_at for ${number} (${source})`);
   }
   if (toOwner.status === "rejected") {
     console.error(`intake: owner notice not sent for ${number} (${source})`);
