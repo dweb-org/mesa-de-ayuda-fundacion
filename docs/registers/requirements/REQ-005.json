@@ -1,0 +1,12 @@
+{
+  "id": "REQ-005",
+  "source_ref": "docs/superpowers/specs/2026-11-18-help-desk-design.md",
+  "name": "Retention and erasure",
+  "description": "Auto-close, 12-month retention and erasure that follows the sites (spec 5.4, 5.8)",
+  "priority": "P1",
+  "work_status": "NOT_STARTED",
+  "test_case_ids": [
+    "TC-008",
+    "TC-013"
+  ]
+}

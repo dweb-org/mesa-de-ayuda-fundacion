@@ -1,0 +1,12 @@
+{
+  "id": "REQ-001",
+  "source_ref": "docs/superpowers/specs/2026-11-18-help-desk-design.md",
+  "name": "Signed intake from the two sites",
+  "description": "Only the recruitment and voluntariado servers can create cases, with signed, idempotent requests (spec 5.2)",
+  "priority": "P1",
+  "work_status": "NOT_STARTED",
+  "test_case_ids": [
+    "TC-006",
+    "TC-007"
+  ]
+}

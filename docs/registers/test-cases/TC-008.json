@@ -1,0 +1,16 @@
+{
+  "id": "TC-008",
+  "requirement_ids": [
+    "REQ-005"
+  ],
+  "scenario": "erase deletes a sender's tickets and is idempotent",
+  "steps": [
+    "Run tests/integration/intake.test.ts"
+  ],
+  "expected_result": "erase deletes a sender's tickets and is idempotent",
+  "priority": "P1",
+  "type": "POSITIVE",
+  "automation": "AUTOMATED",
+  "level": "integration",
+  "result": "NOT_RUN"
+}

@@ -1,0 +1,16 @@
+{
+  "id": "TC-005",
+  "requirement_ids": [
+    "REQ-002"
+  ],
+  "scenario": "tickets get SOP-000001 then SOP-000002",
+  "steps": [
+    "Run supabase/tests/numbering.test.sql"
+  ],
+  "expected_result": "tickets get SOP-000001 then SOP-000002",
+  "priority": "P1",
+  "type": "POSITIVE",
+  "automation": "AUTOMATED",
+  "level": "database",
+  "result": "NOT_RUN"
+}

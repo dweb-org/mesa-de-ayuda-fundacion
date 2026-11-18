@@ -1,0 +1,11 @@
+{
+  "id": "REQ-007",
+  "source_ref": "docs/superpowers/specs/2026-11-18-help-desk-design.md",
+  "name": "FUNDACION integration",
+  "description": "Forms in both sites, the permission and erase calls (spec 5.7, 5.8)",
+  "priority": "P2",
+  "work_status": "NOT_STARTED",
+  "test_case_ids": [
+    "TC-014"
+  ]
+}

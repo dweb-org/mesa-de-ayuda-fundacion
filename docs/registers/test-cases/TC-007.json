@@ -1,0 +1,16 @@
+{
+  "id": "TC-007",
+  "requirement_ids": [
+    "REQ-001"
+  ],
+  "scenario": "signed intake creates one ticket; a repeat returns the same number without a second email; mail failure still creates the ticket",
+  "steps": [
+    "Run tests/integration/intake.test.ts"
+  ],
+  "expected_result": "signed intake creates one ticket; a repeat returns the same number without a second email; mail failure still creates the ticket",
+  "priority": "P1",
+  "type": "EDGE_CASE",
+  "automation": "AUTOMATED",
+  "level": "integration",
+  "result": "NOT_RUN"
+}

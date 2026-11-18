@@ -1,0 +1,12 @@
+{
+  "id": "REQ-006",
+  "source_ref": "docs/superpowers/specs/2026-11-18-help-desk-design.md",
+  "name": "Engineering foundation",
+  "description": "Repository, harness adapters, standards, threat model and CI with the service-key check (spec 3, 6 step 1)",
+  "priority": "P2",
+  "work_status": "NOT_STARTED",
+  "test_case_ids": [
+    "TC-001",
+    "TC-002"
+  ]
+}

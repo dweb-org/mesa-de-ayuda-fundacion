@@ -1,0 +1,16 @@
+{
+  "id": "TC-011",
+  "requirement_ids": [
+    "REQ-004"
+  ],
+  "scenario": "wrong, revoked or swapped tokens get the same 404; reply on closed gets 409; markup stored verbatim",
+  "steps": [
+    "Run tests/integration/case-access.test.ts"
+  ],
+  "expected_result": "wrong, revoked or swapped tokens get the same 404; reply on closed gets 409; markup stored verbatim",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "security",
+  "result": "NOT_RUN"
+}

@@ -1,0 +1,30 @@
+{
+  "id": "TASK-002",
+  "title": "Database schema, RLS and rate limits",
+  "objective": "Plan docs/superpowers/plans/2026-11-18-help-desk-app.md, Task 2",
+  "type": "FEATURE",
+  "priority": "P2",
+  "complexity": "MEDIUM",
+  "effort": "M",
+  "work_status": "IN_REVIEW",
+  "proposed_solution": "Supabase migration with enums, tables, RLS, numbering and rate limits; pgTAP tests",
+  "acceptance_criteria": [
+    "supabase test db passes",
+    "RLS probes fail when RLS is disabled"
+  ],
+  "affected_files": [
+    "supabase/migrations/20261118000001_init.sql"
+  ],
+  "approval_id": "APR-001",
+  "requirement_ids": [
+    "REQ-002"
+  ],
+  "depends_on": [
+    "TASK-001"
+  ],
+  "tests": [
+    "supabase/tests/rls.test.sql",
+    "supabase/tests/rate_limit.test.sql",
+    "supabase/tests/numbering.test.sql"
+  ]
+}

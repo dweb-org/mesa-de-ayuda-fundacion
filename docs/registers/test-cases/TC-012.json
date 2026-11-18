@@ -1,0 +1,16 @@
+{
+  "id": "TC-012",
+  "requirement_ids": [
+    "REQ-004"
+  ],
+  "scenario": "case paths send no-referrer, no-store and noindex headers",
+  "steps": [
+    "Run tests/unit/case-headers.test.ts"
+  ],
+  "expected_result": "case paths send no-referrer, no-store and noindex headers",
+  "priority": "P1",
+  "type": "POSITIVE",
+  "automation": "AUTOMATED",
+  "level": "security",
+  "result": "NOT_RUN"
+}

@@ -1,0 +1,16 @@
+{
+  "id": "TC-013",
+  "requirement_ids": [
+    "REQ-005"
+  ],
+  "scenario": "exact closed and deleted counts at each timer boundary; missing bearer gets 401",
+  "steps": [
+    "Run tests/integration/housekeeping.test.ts"
+  ],
+  "expected_result": "exact closed and deleted counts at each timer boundary; missing bearer gets 401",
+  "priority": "P1",
+  "type": "EDGE_CASE",
+  "automation": "AUTOMATED",
+  "level": "integration",
+  "result": "NOT_RUN"
+}

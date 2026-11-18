@@ -1,0 +1,13 @@
+{
+  "id": "REQ-002",
+  "source_ref": "docs/superpowers/specs/2026-11-18-help-desk-design.md",
+  "name": "Data model with row-level security",
+  "description": "Tickets, messages, links, events, staff and rate limits, readable only by staff; writes only by the service role (spec 5.3)",
+  "priority": "P1",
+  "work_status": "NOT_STARTED",
+  "test_case_ids": [
+    "TC-003",
+    "TC-004",
+    "TC-005"
+  ]
+}

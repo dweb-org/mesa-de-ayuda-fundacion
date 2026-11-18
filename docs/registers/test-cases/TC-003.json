@@ -1,0 +1,16 @@
+{
+  "id": "TC-003",
+  "requirement_ids": [
+    "REQ-002"
+  ],
+  "scenario": "anon reads nothing, non-staff reads nothing, staff reads but cannot write, RLS on every table",
+  "steps": [
+    "Run supabase/tests/rls.test.sql"
+  ],
+  "expected_result": "anon reads nothing, non-staff reads nothing, staff reads but cannot write, RLS on every table",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "authorization",
+  "result": "NOT_RUN"
+}

@@ -1,0 +1,16 @@
+{
+  "id": "TC-002",
+  "requirement_ids": [
+    "REQ-006"
+  ],
+  "scenario": "check:keys fails when a client bundle holds the service key name or value",
+  "steps": [
+    "Run tests/unit/check-service-key.test.ts"
+  ],
+  "expected_result": "check:keys fails when a client bundle holds the service key name or value",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "security",
+  "result": "NOT_RUN"
+}

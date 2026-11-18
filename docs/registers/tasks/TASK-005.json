@@ -1,0 +1,31 @@
+{
+  "id": "TASK-005",
+  "title": "The sender's case page",
+  "objective": "Plan docs/superpowers/plans/2026-11-18-help-desk-app.md, Task 5",
+  "type": "FEATURE",
+  "priority": "P2",
+  "complexity": "HIGH",
+  "effort": "M",
+  "work_status": "NOT_STARTED",
+  "proposed_solution": "Case page with the token in the URL fragment, reply route, headers",
+  "acceptance_criteria": [
+    "Wrong, revoked or swapped tokens get the same 404",
+    "Reply on a closed case returns 409"
+  ],
+  "affected_files": [
+    "src/server/case-access.ts",
+    "src/app/api/case/",
+    "src/app/c/"
+  ],
+  "approval_id": "APR-001",
+  "requirement_ids": [
+    "REQ-004"
+  ],
+  "depends_on": [
+    "TASK-004"
+  ],
+  "tests": [
+    "tests/integration/case-access.test.ts",
+    "tests/unit/case-headers.test.ts"
+  ]
+}

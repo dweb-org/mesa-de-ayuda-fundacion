@@ -1,0 +1,16 @@
+{
+  "id": "TC-014",
+  "requirement_ids": [
+    "REQ-007"
+  ],
+  "scenario": "the second plan covers the ADR, helper, permission, forms, erase calls and tests",
+  "steps": [
+    "Run FUNDACION integration plan (Task 8)"
+  ],
+  "expected_result": "the second plan covers the ADR, helper, permission, forms, erase calls and tests",
+  "priority": "P1",
+  "type": "POSITIVE",
+  "automation": "MANUAL",
+  "level": "functional",
+  "result": "NOT_RUN"
+}

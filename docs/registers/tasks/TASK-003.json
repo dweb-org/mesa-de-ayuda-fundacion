@@ -1,0 +1,33 @@
+{
+  "id": "TASK-003",
+  "title": "Intake and erase API",
+  "objective": "Plan docs/superpowers/plans/2026-11-18-help-desk-app.md, Task 3",
+  "type": "FEATURE",
+  "priority": "P2",
+  "complexity": "HIGH",
+  "effort": "M",
+  "work_status": "NOT_STARTED",
+  "proposed_solution": "Signed intake and erase endpoints with idempotency, limits and mail",
+  "acceptance_criteria": [
+    "Signing test vector matches",
+    "Repeat request returns the same ticket without a second email"
+  ],
+  "affected_files": [
+    "src/server/",
+    "src/app/api/intake/v1/"
+  ],
+  "approval_id": "APR-001",
+  "requirement_ids": [
+    "REQ-001",
+    "REQ-005"
+  ],
+  "depends_on": [
+    "TASK-002"
+  ],
+  "tests": [
+    "tests/unit/signing.test.ts",
+    "tests/unit/tokens.test.ts",
+    "tests/unit/intake-schema.test.ts",
+    "tests/integration/intake.test.ts"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "REQ-003",
+  "source_ref": "docs/superpowers/specs/2026-11-18-help-desk-design.md",
+  "name": "Owner's interface",
+  "description": "The owner reads, replies, adds internal notes, changes status, reissues links and deletes cases (spec 5.4, 5.5)",
+  "priority": "P1",
+  "work_status": "NOT_STARTED",
+  "test_case_ids": [
+    "TC-009",
+    "TC-010"
+  ]
+}

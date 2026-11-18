@@ -1,0 +1,31 @@
+{
+  "id": "TASK-001",
+  "title": "Repository, harness and standards",
+  "objective": "Plan docs/superpowers/plans/2026-11-18-help-desk-app.md, Task 1",
+  "type": "CHORE",
+  "priority": "P2",
+  "complexity": "MEDIUM",
+  "effort": "M",
+  "work_status": "IN_REVIEW",
+  "proposed_solution": "Next.js scaffold, harness adapters, engineering standard, threat model, CI, service-key check",
+  "acceptance_criteria": [
+    "npm run check passes (lint, typecheck, test, build, check:keys)",
+    "check:keys fails on a planted key name or value"
+  ],
+  "affected_files": [
+    "src/",
+    "scripts/check-service-key.mjs",
+    ".github/workflows/ci.yml",
+    "docs/standards/engineering-standard.md",
+    "docs/security/threat-model.md"
+  ],
+  "approval_id": "APR-001",
+  "requirement_ids": [
+    "REQ-006"
+  ],
+  "depends_on": [],
+  "tests": [
+    "tests/unit/sanity.test.ts",
+    "tests/unit/check-service-key.test.ts"
+  ]
+}

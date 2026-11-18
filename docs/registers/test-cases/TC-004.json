@@ -1,0 +1,16 @@
+{
+  "id": "TC-004",
+  "requirement_ids": [
+    "REQ-002"
+  ],
+  "scenario": "hit_rate_limit refuses over the limit and allows a new window",
+  "steps": [
+    "Run supabase/tests/rate_limit.test.sql"
+  ],
+  "expected_result": "hit_rate_limit refuses over the limit and allows a new window",
+  "priority": "P1",
+  "type": "EDGE_CASE",
+  "automation": "AUTOMATED",
+  "level": "database",
+  "result": "NOT_RUN"
+}

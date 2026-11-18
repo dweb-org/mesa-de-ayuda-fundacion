@@ -1,0 +1,12 @@
+{
+  "id": "REQ-004",
+  "source_ref": "docs/superpowers/specs/2026-11-18-help-desk-design.md",
+  "name": "Sender's case page",
+  "description": "The sender reads and replies through a private link whose token never reaches server logs (spec 5.6)",
+  "priority": "P1",
+  "work_status": "NOT_STARTED",
+  "test_case_ids": [
+    "TC-011",
+    "TC-012"
+  ]
+}

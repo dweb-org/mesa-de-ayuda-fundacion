@@ -1,0 +1,16 @@
+{
+  "id": "TC-009",
+  "requirement_ids": [
+    "REQ-003"
+  ],
+  "scenario": "status transitions and auto-close and retention timers",
+  "steps": [
+    "Run tests/unit/status.test.ts"
+  ],
+  "expected_result": "status transitions and auto-close and retention timers",
+  "priority": "P1",
+  "type": "EDGE_CASE",
+  "automation": "AUTOMATED",
+  "level": "unit",
+  "result": "NOT_RUN"
+}

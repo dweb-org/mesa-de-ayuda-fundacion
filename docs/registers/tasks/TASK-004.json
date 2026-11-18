@@ -1,0 +1,31 @@
+{
+  "id": "TASK-004",
+  "title": "Status rules and the owner's interface",
+  "objective": "Plan docs/superpowers/plans/2026-11-18-help-desk-app.md, Task 4",
+  "type": "FEATURE",
+  "priority": "P2",
+  "complexity": "HIGH",
+  "effort": "L",
+  "work_status": "NOT_STARTED",
+  "proposed_solution": "Pure status rules, staff server actions, inbox and ticket view",
+  "acceptance_criteria": [
+    "Status rules tests pass",
+    "Non-staff sessions are refused by every staff action"
+  ],
+  "affected_files": [
+    "src/server/status.ts",
+    "src/server/staff-actions.ts",
+    "src/app/(staff)/"
+  ],
+  "approval_id": "APR-001",
+  "requirement_ids": [
+    "REQ-003"
+  ],
+  "depends_on": [
+    "TASK-003"
+  ],
+  "tests": [
+    "tests/unit/status.test.ts",
+    "tests/integration/staff-actions.test.ts"
+  ]
+}

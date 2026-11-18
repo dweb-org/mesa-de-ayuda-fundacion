@@ -1,0 +1,27 @@
+{
+  "id": "TASK-008",
+  "title": "FUNDACION integration plan",
+  "objective": "Plan docs/superpowers/plans/2026-11-18-help-desk-app.md, Task 8",
+  "type": "DOCS",
+  "priority": "P2",
+  "complexity": "LOW",
+  "effort": "S",
+  "work_status": "NOT_STARTED",
+  "proposed_solution": "Second plan from spec sections 5.7 and 5.8 using the Task 3 contract",
+  "acceptance_criteria": [
+    "Plan covers the ADR, helper, permission, three forms, erase calls and tests"
+  ],
+  "affected_files": [
+    "docs/superpowers/plans/"
+  ],
+  "approval_id": "APR-001",
+  "requirement_ids": [
+    "REQ-007"
+  ],
+  "depends_on": [
+    "TASK-003"
+  ],
+  "tests": [
+    "plan review"
+  ]
+}

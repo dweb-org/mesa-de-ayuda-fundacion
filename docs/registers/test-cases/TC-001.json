@@ -1,0 +1,16 @@
+{
+  "id": "TC-001",
+  "requirement_ids": [
+    "REQ-006"
+  ],
+  "scenario": ".env.example lists every required env name",
+  "steps": [
+    "Run tests/unit/sanity.test.ts"
+  ],
+  "expected_result": ".env.example lists every required env name",
+  "priority": "P1",
+  "type": "POSITIVE",
+  "automation": "AUTOMATED",
+  "level": "unit",
+  "result": "NOT_RUN"
+}

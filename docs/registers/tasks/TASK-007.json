@@ -1,0 +1,27 @@
+{
+  "id": "TASK-007",
+  "title": "Deploy to Vercel and Supabase",
+  "objective": "Plan docs/superpowers/plans/2026-11-18-help-desk-app.md, Task 7",
+  "type": "CHORE",
+  "priority": "P2",
+  "complexity": "MEDIUM",
+  "effort": "M",
+  "work_status": "NOT_STARTED",
+  "proposed_solution": "Deployment guide and smoke test; accounts created by the owner",
+  "acceptance_criteria": [
+    "Smoke test exits 0 against the deployment"
+  ],
+  "affected_files": [
+    "docs/operations/deployment.md",
+    "scripts/smoke.mjs"
+  ],
+  "requirement_ids": [
+    "REQ-006"
+  ],
+  "depends_on": [
+    "TASK-006"
+  ],
+  "tests": [
+    "scripts/smoke.mjs"
+  ]
+}

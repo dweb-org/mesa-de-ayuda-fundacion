@@ -1,0 +1,16 @@
+{
+  "id": "TC-006",
+  "requirement_ids": [
+    "REQ-001"
+  ],
+  "scenario": "signature matches the shared test vector; stale, tampered and unknown-source requests are refused",
+  "steps": [
+    "Run tests/unit/signing.test.ts"
+  ],
+  "expected_result": "signature matches the shared test vector; stale, tampered and unknown-source requests are refused",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "security",
+  "result": "NOT_RUN"
+}

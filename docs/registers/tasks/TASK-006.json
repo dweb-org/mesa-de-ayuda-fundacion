@@ -1,0 +1,30 @@
+{
+  "id": "TASK-006",
+  "title": "Daily cron: auto-close and retention",
+  "objective": "Plan docs/superpowers/plans/2026-11-18-help-desk-app.md, Task 6",
+  "type": "FEATURE",
+  "priority": "P2",
+  "complexity": "MEDIUM",
+  "effort": "S",
+  "work_status": "NOT_STARTED",
+  "proposed_solution": "Housekeeping run behind a bearer secret on a daily Vercel cron",
+  "acceptance_criteria": [
+    "Exact closed and deleted counts at each timer boundary",
+    "Missing bearer token gets 401"
+  ],
+  "affected_files": [
+    "src/server/housekeeping.ts",
+    "src/app/api/cron/daily/route.ts",
+    "vercel.json"
+  ],
+  "approval_id": "APR-001",
+  "requirement_ids": [
+    "REQ-005"
+  ],
+  "depends_on": [
+    "TASK-004"
+  ],
+  "tests": [
+    "tests/integration/housekeeping.test.ts"
+  ]
+}

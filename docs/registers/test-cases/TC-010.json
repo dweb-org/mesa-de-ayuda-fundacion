@@ -1,0 +1,16 @@
+{
+  "id": "TC-010",
+  "requirement_ids": [
+    "REQ-003"
+  ],
+  "scenario": "non-staff sessions are refused; internal notes send no mail; reissue revokes the old link",
+  "steps": [
+    "Run tests/integration/staff-actions.test.ts"
+  ],
+  "expected_result": "non-staff sessions are refused; internal notes send no mail; reissue revokes the old link",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "authorization",
+  "result": "NOT_RUN"
+}
