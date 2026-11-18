@@ -1,6 +1,6 @@
 # Interface specification: Mesa de ayuda
 
-**Status:** approved by the owner on 2026-11-18 ("use the corrected tokens and add the mockup") · **Design:** `docs/superpowers/specs/2026-11-18-help-desk-design.md` · **Mockup:** `docs/design/mockups/help-desk-board.png` (a generated board: the layout and states are binding; the text in the image is not, and this document's copy wins) · **Template:** K099 T9
+**Status:** approved by the owner on 2026-11-18 ("use the corrected tokens and add the mockup") · **Design:** `docs/superpowers/specs/2026-11-18-help-desk-design.md` · **Mockup:** `docs/design/mockups/help-desk-board.png` (a generated board: the layout and states are binding; the text in the image is not, and this document's copy wins) · **Operations:** `docs/design/api-contract.md` (K099 T8) · **Template:** K099 T9
 
 All interface and email text is in Spanish (Colombia). Data in the mockup is fake.
 
@@ -24,8 +24,8 @@ Each screen uses only the operations of plan Tasks 3–5. Every screen has the s
 |---|---|---|---|
 | 1 | Login (desktop, mobile) | Email and password; no sign-up or social login | Default; submitting; "Correo o contraseña incorrectos." |
 | 2 | Inbox | Status counts at the top; search by number or subject; filters for status, source and sender kind; table with number, subject, source, sender kind, status badge, age and "Correo no enviado"; newest activity first; pagination | Loading skeleton; populated; empty ("No hay casos con estos filtros."); error ("Ocurrió un error al cargar los casos. Intenta de nuevo." with "Actualizar") |
-| 3 | Ticket view | Header with number, subject and status select; thread oldest first, with internal notes shaded and labelled "Nota interna"; composer tabs "Respuesta" / "Nota interna" with a 0/5000 counter and "Enviar y dejar en…" (default "Esperando a la persona"); side panel with the sender's name, email, reference, kind and source, plus dates; "Reenviar enlace" (confirm dialog: the old link stops working) and "Eliminar caso" (destructive confirm: cannot be undone) | Sending (button disabled); sent toast; send failed (text kept); not found |
-| 4 | Sender case page (mobile first) | "Hola, <first name>"; "Caso SOP-000123"; subject; status in plain words; thread without internal notes; reply with a 0/5000 counter and Turnstile; large send button. Never shows the email, the full name or internal notes | Loading; active; reply sent; "Enlace no válido"; closed ("Este caso está cerrado. Para una consulta nueva, abre un caso nuevo desde el sitio donde lo enviaste."); too many replies ("Espera un momento antes de volver a enviar") |
+| 3 | Ticket view | Header with number, subject and status select; thread oldest first, with internal notes shaded and labelled "Nota interna"; composer tabs "Respuesta" / "Nota interna" with a 0/5000 counter and "Enviar y dejar en…" (default "Esperando a la persona"); side panel with the sender's name, email, reference, kind and source, plus dates; "Reenviar enlace" (confirm dialog: "Los enlaces anteriores dejarán de funcionar."; it is the only action that revokes links, a reply keeps earlier links working) and "Eliminar caso" (destructive confirm: cannot be undone) | Sending (button disabled); sent toast; send failed (text kept); not found |
+| 4 | Sender case page (mobile first) | "Hola, <first name>"; "Caso SOP-000123"; subject; status in plain words; thread without internal notes; reply with a 0/5000 counter and Turnstile; large send button. Never shows the email, the full name or internal notes | Loading; active; reply sent ("Respuesta enviada…", kept on screen even if the quiet reload after it fails); "Enlace no válido" ("Este enlace no abre ningún caso. Revisa que lo abriste completo, tal como llegó en el correo. Si te enviamos un enlace nuevo, usa ese: al reenviarlo, los anteriores dejan de funcionar."); closed ("Este caso está cerrado. Para una consulta nueva, abre un caso nuevo desde el sitio donde lo enviaste."); too many replies ("Espera un momento antes de volver a enviar") |
 | 5 | Candidate form (recruitment site) | Candidate code, email, category, subject (≤150), message (≤5000), Turnstile | Default; field errors; submitting; confirmation, always the same ("Si los datos coinciden, recibirás un correo con el enlace a tu caso."); service down (text kept) |
 | 6 | Manager form (team panel) | Category, subject, message; the session identifies the manager | As 5, with a plain confirmation |
 | 7 | Volunteer form (voluntariado) | Email, category, subject, message, Turnstile | As 5 |
@@ -101,7 +101,7 @@ Contrast was computed with the WCAG formula. "On bg" means on `#F8F7FA`.
 
 ## 8. Open decisions for the owner
 
-- **Link expiry:** the mockup proposal suggests links that expire. The approved design keeps a link valid until "Reenviar enlace" revokes it or retention deletes the ticket. Shortening that is a design change, not part of this spec.
+- **Link expiry:** the mockup proposal suggests links that expire. The approved design keeps a link valid until "Reenviar enlace" revokes it or retention deletes the ticket; the owner confirmed on 2026-11-18 that a staff reply's new link does not revoke the earlier ones. Shortening that is a design change, not part of this spec.
 - **Brand:** the foundation's logo and fonts go in when supplied.
 
 ## 9. Limitations

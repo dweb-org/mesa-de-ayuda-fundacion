@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | ADR-0001 (never reused) |
-| Status | PROPOSED |
+| Status | ACCEPTED |
 | Date | 2026-11-18 |
 | Deciders | Karina Vargas Rios (owner, approver); Claude (agent, author) |
 | Supersedes / superseded by | — |
@@ -42,9 +42,11 @@ Rules for later work: no new script origin, inline handler or HTML rendering of 
 - Cost class: none (configuration).
 - Revisit when any of these happens: a second third-party script; rendering rich text or HTML; Next.js offering nonces compatible with PPR, or SRI leaving experimental; before the help desk handles more than one administrator; or at the next security review.
 - Rollback: remove or relax the header in `next.config.ts`; covered by `tests/unit/security-headers.test.ts`.
+- HSTS: the project sets `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload` itself in the same `headers()` rule, rather than relying on the platform, and turns off `X-Powered-By` (`poweredByHeader: false`). `preload` and `includeSubDomains` commit every subdomain of the help desk's host to HTTPS for two years; adding the domain to the browsers' preload list is a separate, deliberate step (not taken). Whether production deploys need a separate gate is decided in Task 7, not here.
 
 ## Status history
 
 | Date | Status | By |
 |---|---|---|
 | 2026-11-18 | PROPOSED | Claude (agent) |
+| 2026-11-18 | ACCEPTED | Karina Vargas Rios (owner) |

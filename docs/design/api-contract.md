@@ -1,0 +1,192 @@
+# API and integration contract: Mesa de ayuda
+
+**Design set:** DESIGN-help-desk (spec `docs/superpowers/specs/2026-11-18-help-desk-design.md`, interface spec `docs/design/interface-spec.md`) · **Requirements:** REQ-001, REQ-003, REQ-004, REQ-005, REQ-007 · **Template:** K099 T8 · **Status:** written from the code at branch `feat/help-desk-app` on 2026-11-18; authoritative for the two PHP sites (FUNDACION plan Task 7).
+
+This contract is the source of truth for every operation the help desk exposes. When it and the code disagree, the code is wrong or this file is stale: fix one of them in the same change. Each route file links back here.
+
+## 1. Conventions
+
+- **Format:** JSON in and out (`Content-Type: application/json`), UTF-8. Every JSON response carries `Cache-Control: no-store`.
+- **Error shape:** `{ "error": "<code>" }`, plus `"fields": [<field names>]` on 422 `invalid`. A response never echoes a submitted value: `fields` holds names only.
+- **Status codes:** 200 OK, 201 created, 401 unauthenticated, 404 not found (case routes: every invalid link), 409 conflict (closed case), 410 gone (erased), 422 invalid input, 429 rate limited, 500 internal.
+- **Logs (rule 7):** a 500 logs one line with a safe code from `src/server/log-codes.ts` (the operation and database code, ZodError field paths, or a PostgREST code; otherwise `unexpected`). No value, token, name, email or case text is logged.
+- **Versioning:** the intake API is versioned in the path (`/api/intake/v1/…`). A breaking change gets `/v2/` alongside `/v1/`, and `/v1/` stays until both sites have moved. The case routes and staff actions are used only by this app's own pages and are not versioned.
+- **Types:** the zod schemas in `src/server/intake-schema.ts` (intake), `src/server/case-access.ts` and `src/server/staff.ts` are the machine-readable source; TypeScript types are inferred from them. There is no OpenAPI file (API-ENG-004: open decision 1).
+
+## 2. Signed intake API (server to server)
+
+Called only by the servers of the two sites, never by a browser.
+
+### 2.1 Signing (both endpoints)
+
+| Header | Value |
+|---|---|
+| `X-Source` | `reclutamiento` or `voluntariado` |
+| `X-Timestamp` | Unix time in seconds, as decimal digits (at most 12) |
+| `X-Signature` | Lowercase hex HMAC-SHA256 of `X-Timestamp + "." + rawBody` under the source's secret (64 characters) |
+| `Content-Type` | `application/json` |
+
+- **Secrets:** `SUPPORT_SECRET_RECLUTAMIENTO`, `SUPPORT_SECRET_VOLUNTARIADO` (Vercel environment; each site's git-ignored `config.php`). Each can be rotated alone. A source whose secret is not set is treated as unknown.
+- **Skew:** a timestamp more than 300 s from the server clock is refused.
+- **Raw body:** sign the exact bytes sent. The server verifies the signature over the raw body before parsing it.
+- **Check order and answers** (all 401):
+  1. unknown or unconfigured `X-Source` → `{ "error": "unknown_source" }`;
+  2. missing, malformed or skewed `X-Timestamp` → `{ "error": "stale" }`;
+  3. missing, malformed or wrong `X-Signature` → `{ "error": "bad_signature" }` (compared in constant time).
+- **Shared test vector** (also in `tests/unit/signing.test.ts` and the FUNDACION plan):
+  - secret `test-secret-reclutamiento`;
+  - timestamp `1763481600`;
+  - body `{"sender_kind":"candidate","sender_ref":"MDL-ABC123"}`;
+  - signature `cd4b1ea11ae9b0a43371424e27d8f30ea3aa22d9db1c190aa8b676fddfb030c9`.
+
+### 2.2 `POST /api/intake/v1/cases`
+
+Creates a ticket from a case the site has already checked (spec §5.7).
+
+**Request body**
+
+| Field | Type and bounds |
+|---|---|
+| `request_id` | UUID, unique per source; the idempotency key |
+| `sender_kind` | `candidate`, `volunteer` or `manager` |
+| `sender_ref` | string, 1–64: candidate code `MDL-…`, volunteer ID or team user ID |
+| `name` | string, 1–120 |
+| `email` | valid address, ≤ 254 |
+| `category` | `postulacion`, `cuenta`, `documentos`, `eventos_horas` or `otro` |
+| `subject` | string, 1–150 |
+| `message` | string, 1–5000 |
+| `context` | optional string, ≤ 500 (page, vacancy title) |
+
+Text is stored exactly as sent (no trimming or escaping) and always rendered as text. Unknown fields are ignored.
+
+**Processing order:** signature → per-source limit → repeat lookup by `(source, request_id)` → per-sender limit → validation → one transaction (ticket, first message, case link, audit event, idempotency row). The response is sent once that transaction commits. The emails (the sender's case link and the owner's notice) are sent **after** the response, with Next.js `after()`.
+
+**Responses**
+
+| Status | Body | When |
+|---|---|---|
+| 201 | `{ "number": "SOP-000123" }` | A new ticket was created |
+| 200 | `{ "number": "SOP-000123" }` | A repeat of a `request_id` already used by a case from this source: the stored result, whatever the body says. **Bodies are not compared**; a repeat never creates a ticket or sends an email |
+| 401 | `{ "error": "unknown_source" \| "stale" \| "bad_signature" }` | §2.1 |
+| 410 | `{ "error": "erased" }` | A repeat of a case whose ticket has since been erased (§2.3 or by staff). Nothing is created: erasure is not undone by a retry |
+| 422 | `{ "error": "invalid", "fields": [...] }` | Field names that failed validation, for example `["message"]`; `[]` when the body is not JSON; `["request_id"]` when this `request_id` was already used by an **erase** request from this source |
+| 429 | `{ "error": "rate_limited" }` | Over a limit below |
+| 500 | `{ "error": "internal" }` | Anything else; the site shows "not sent, try again" and keeps the text (spec §5.7) |
+
+**Limits:** 60 requests per minute per source (`intake:source:<source>`); 5 new cases per hour per `source + sender_ref` (the key holds a SHA-256 of `sender_ref`). A repeat is answered before the per-sender limit, so a retry always gets its ticket.
+
+**Emails after the response:** the sender gets `Recibimos tu caso SOP-…` with the link `${APP_URL}/c/SOP-…#k=<token>`; the owner gets `Nuevo caso SOP-… (Reclutamiento|Voluntariado)` with the number and source only. The ticket is created marked "correo no enviado" (`notify_failed_at`); the mark is cleared only after the sender's email is sent and only while its link is the ticket's newest. Each email may take at most `MAIL_SEND_BUDGET_MS` (default and upper bound 15 000 ms). A failed or late email never changes the response.
+
+**Expected latency:** the response waits for the signature check and up to five database calls (two rate-limit hits, the repeat lookup in one or two reads, and the creating transaction), not for SMTP. In the local integration suite (Docker Supabase, 2026-11-18) five created cases took about 240 ms in all (about 50 ms each, assertions included) and a repeat about 30 ms. Production latency (Vercel `gru1` to Supabase `sa-east-1`) is not measured yet; the sites' 6 s timeout with one retry (spec §5.7) leaves a wide margin. Retrying after a timeout is safe: the repeat answers 200 with the same number.
+
+**Body size:** the platform's request limit applies (Vercel: 4.5 MB); the app does not cap the body before the signature check (deferred minor in the ledger).
+
+### 2.3 `POST /api/intake/v1/erase`
+
+Deletes every ticket of one sender from the calling source, with its messages, links and events (spec §5.8).
+
+**Request body**
+
+| Field | Type and bounds |
+|---|---|
+| `request_id` | UUID, unique per source; the idempotency key |
+| `sender_kind` | the **same** `sender_kind` the site used at intake for this person |
+| `sender_ref` | string, 1–64, the same `sender_ref` used at intake |
+
+Tickets are matched on `source + sender_kind + sender_ref`. A request with a different `sender_kind` than the one used at intake matches nothing and answers 200 `{ "deleted": 0 }`.
+
+**Responses**
+
+| Status | Body | When |
+|---|---|---|
+| 200 | `{ "deleted": <n> }` | Done; `n` may be 0. A repeat of the same `request_id` returns the stored count (bodies are not compared) and deletes nothing else, even if the sender has sent new cases since |
+| 401 | as §2.1 | |
+| 422 | `{ "error": "invalid", "fields": [...] }` | Bad fields; `[]` when not JSON; `["request_id"]` when this `request_id` was already used by a **case** from this source |
+| 429 | `{ "error": "rate_limited" }` | Over 60 requests per minute per source (`erase:source:<source>`) |
+| 500 | `{ "error": "internal" }` | Anything else |
+
+**Failure handling at the site:** on 429, 500, a timeout or a network error, the site keeps the pending erasure (source, kind, `sender_ref`) in its own table and **retries it on its next existing cron run**, with the same `request_id` (spec §5.8). A large retention backlog may hit the 429; the next run continues.
+
+**Audit:** one `ticket_events` row with actor = source, kind `erase` and `{ "deleted": n }`; no personal data.
+
+**Expected latency:** one transaction; tens of milliseconds locally, plus the cascade for senders with many tickets.
+
+## 3. Case routes (the sender's case page)
+
+Called by the page's own script at `/c/SOP-…#k=<token>`. The token travels only in the POST body, never in a URL. Responses carry `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `X-Robots-Tag: noindex`. A link is valid while it is not revoked and its ticket exists; links stay valid when staff reply (owner decision, 2026-11-18), and "Reenviar enlace" revokes all earlier links.
+
+### 3.1 `POST /api/case`
+
+- **Caller and authorization:** anyone holding the case token; the token's SHA-256 is matched with the ticket number.
+- **Request:** `{ "number": "SOP-000123", "token": "<43 base64url characters>" }`. Bodies over 64 KiB, non-JSON or non-object bodies, and over-long values are looked up as a miss.
+- **Responses:**
+
+| Status | Body | When |
+|---|---|---|
+| 200 | `{ "subject", "status", "firstName", "messages": [{ "author": "staff" \| "requester", "body", "created_at" }] }` | Active link. Internal notes, the email and the full name are never sent |
+| 404 | `{ "error": "not_found" }` | Every invalid case alike: unknown number, revoked or wrong token, another ticket's token, malformed input |
+| 429 | `{ "error": "rate_limited" }` | Over 60 reads per hour per link (keyed by link id, never the token) |
+| 500 | `{ "error": "internal" }` | |
+
+### 3.2 `POST /api/case/reply`
+
+- **Caller and authorization:** the token holder, after a Cloudflare Turnstile check.
+- **Request:** `{ "number", "token", "body": "<1–5000 characters, not all whitespace>", "turnstileToken" }`. The body is stored verbatim.
+- **Order:** Turnstile → body → link → per-link limit → status rule.
+- **Responses:**
+
+| Status | Body | When |
+|---|---|---|
+| 200 | `{ "ok": true }` | Stored; `resolved` reopens as `waiting_on_staff`, other open statuses become `waiting_on_staff` |
+| 404 | `{ "error": "not_found" }` | As §3.1 |
+| 409 | `{ "error": "closed" }` | The case is closed; nothing stored. The page offers to open a new case from the site |
+| 422 | `{ "error": "turnstile" }` | Turnstile missing, failed, timed out (5 s) or `TURNSTILE_SECRET` unset |
+| 422 | `{ "error": "invalid", "fields": ["body"] }` | Missing, empty, whitespace-only or over 5000 characters |
+| 429 | `{ "error": "rate_limited" }` | Over 10 replies per hour per link |
+| 500 | `{ "error": "internal" }` | |
+
+- **After storing:** the owner is emailed `Nueva respuesta en SOP-… (Reclutamiento|Voluntariado)` with the number and source only, within `MAIL_SEND_BUDGET_MS`; a failed notice never undoes the reply. **Expected latency:** the Turnstile call plus two database calls plus that email, so up to about 15 s when SMTP is slow.
+
+## 4. `GET /api/cron/daily`
+
+- **Caller and authorization:** Vercel Cron (`vercel.json`, daily at 07:00 UTC), with `Authorization: Bearer ${CRON_SECRET}`, compared in constant time. With no `CRON_SECRET`, every call gets 401.
+- **Work:** retention deletion (12 months after `closed_at` or after `last_activity_at`), then auto-close (14 days after `resolved_at`; 30 days in `waiting_on_requester`), then rate-limit pruning, then one summary event. Idempotent; safe beside another run. Sends no email.
+- **Responses:** 200 `{ "closed": n, "deleted": n, "pruned": n }`; 401 `{ "error": "unauthorized" }`; 500 `{ "error": "internal" }` (the next day's run continues).
+
+## 5. Staff server actions
+
+Next.js Server Actions are public endpoints (SEC-NEXT-001). Each of the four ticket actions checks the caller with `is_staff()` through the request's own Supabase session before any service-role write, and validates its input with zod. Results are plain objects; an action never throws to the page for an expected failure.
+
+`ActionResult` errors: `forbidden` (no session or not in `staff`), `invalid` (input failed validation), `not_found` (no such ticket), `failed` (database error, logged with its code).
+
+| Action (`src/server/…`) | Who may call | Input | Result |
+|---|---|---|---|
+| `staffReply` (`staff-actions.ts`) | Staff | `number` (`SOP-` + 6 digits), `body` (1–5000, not all whitespace; stored verbatim), `internal` (boolean), optional `newStatus` | `{ ok: true, mailed }` or `{ ok: false, error }`. A reply (internal false) stores the message, sets `newStatus` or `waiting_on_requester`, issues a new link and emails `Tienes una respuesta en tu caso SOP-…` with it (never the answer text); earlier links stay valid. `mailed` is false when the email failed, outlasted the budget or could not be built; "correo no enviado" then stays set. A note (internal true) sends nothing, changes no link and changes the status only when `newStatus` is given |
+| `setStatus` (`staff-actions.ts`) | Staff | `number`, `status` (one of the five statuses) | `{ ok: true }` or `{ ok: false, error }`. `resolved` stamps `resolved_at`; `closed` stamps `closed_at`; an open status clears both |
+| `reissueLink` (`staff-actions.ts`) | Staff | `number` | `{ ok: true, mailed }` or `{ ok: false, error }`. Revokes **every** earlier link, issues one and emails it as `Recibimos tu caso SOP-…`. The only action that revokes links |
+| `deleteTicket` (`staff-actions.ts`) | Staff | `number` | `{ ok: true }` or `{ ok: false, error }`. Deletes the ticket with its messages, links and events; the audit keeps only the number and the actor |
+| `signIn` (`auth-actions.ts`) | Anyone (the login form) | `FormData` with `email` (valid, ≤ 254, surrounding spaces ignored) and `password` (1–1024) | Redirects to `/inbox` on success. Otherwise `{ error: "Correo o contraseña incorrectos.", email }` for every failure alike: bad input, wrong password, user not in `staff`, or over a limit. Limits run before Supabase sees the password: 20 attempts per 15 minutes per client IP (`x-real-ip`, else the first `x-forwarded-for` entry) and 5 per 15 minutes per SHA-256 of the lowercased email; both keys are hashed; a counter failure refuses the attempt |
+| `signOut` (`auth-actions.ts`) | Anyone | none | Ends the session and redirects to `/login` |
+
+**Expected latency:** `staffReply` (a reply) and `reissueLink` wait for their email, so up to `MAIL_SEND_BUDGET_MS` (15 s) when SMTP is slow; the others are one or two database calls.
+
+## 6. Integrations
+
+| Integration | Direction | Authentication | Retries and failure handling |
+|---|---|---|---|
+| The two PHP sites → intake and erase | Inbound | Per-source HMAC (§2.1) | Intake: the site's 6 s timeout and one retry; a repeat answers with the same ticket. Erase: pending-erasure table, retried on the next cron run |
+| SMTP (the foundation's mailbox) | Outbound | `SMTP_USER` / `SMTP_PASS`; implicit TLS on port 465, STARTTLS required on any other port | No retry. A failure leaves "correo no enviado"; "Reenviar enlace" sends again |
+| Cloudflare Turnstile siteverify | Outbound | `TURNSTILE_SECRET` | 5 s timeout; any failure refuses the reply (422) |
+| Supabase (Postgres, Auth) | Outbound | Service-role key in `src/server/**` only; staff sessions for `is_staff()` | No retry; errors answer 500 or `failed` with a logged code |
+| Vercel Cron → `/api/cron/daily` | Inbound | `CRON_SECRET` bearer | The next daily run |
+
+## 7. Open decisions for the owner
+
+1. **Machine-readable contract (API-ENG-004):** no OpenAPI file in version 1; the zod schemas are the source. Add one if a third caller appears.
+2. **Body comparison on repeats:** a repeated `request_id` returns the stored result without comparing bodies. A site that reuses a `request_id` for a different case gets the first case's number. Keep, or reject a mismatching body with 422?
+
+## 8. Limitations
+
+- Latency figures are local measurements, not production ones.
+- The intake routes read the whole body before the signature check (the platform's limit bounds it).
+- The case routes do not rate-limit misses (unknown tokens); accepted risk in the ledger (32-byte tokens).

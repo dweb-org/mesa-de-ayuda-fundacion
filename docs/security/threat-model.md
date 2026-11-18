@@ -3,7 +3,7 @@
 ## 1. Scope
 
 - **System:** the help desk for the foundation's recruitment and volunteering sites. Candidates, volunteers and recruitment managers send cases; the owner answers them in one place.
-- **Version:** 0.1 (draft, written with the scaffold).
+- **Version:** 0.2 (2026-11-18: ASVS level chosen by the owner; login limits, HSTS and case-link rules updated in the final fix wave).
 - **Date:** 2026-11-18.
 - **Authors:** Claude (agent), for the owner.
 - **Reviewers:** to be named by the owner.
@@ -11,11 +11,12 @@
 
 ### ASVS level (SEC-TM-009)
 
-- **Proposed level (not yet chosen):** OWASP ASVS 5.0.0 **L2** for the authentication, session management and authorization chapters; **L1** for the other chapters.
-- **Reason:** tickets hold names, emails and free text from candidates and volunteers (Ley 1581 personal data), and a breach of the staff login or of access control would expose all of it. Other chapters handle less sensitive functions, so L1 is the proposal.
+- **ASVS 5.0.0 level: L2** for the Authentication (V6), Session Management (V7) and Authorization (V8) chapters; **L1** for every other chapter.
+- **Reason:** tickets hold names, emails and free text from candidates and volunteers (Ley 1581 personal data), and a breach of the staff login, a staff session or access control would expose all of it, so those chapters are held to L2. The other chapters handle less sensitive functions, so L1 applies to them.
+- **Known gap against L2:** no second factor for staff in version 1 (section 5, "Deferred: second factor for staff").
 - **Chapters that do not apply (to be confirmed by the owner):** WebRTC, because the system uses none; no self-service OAuth/OIDC provider role, because the system is not one.
-- **Chosen by:** ____________________ (left blank for the owner)
-- **Date:** ____________________ (left blank for the owner)
+- **Chosen by:** Karina Vargas Rios (owner), approver of this level.
+- **Date:** 2026-11-18 (owner decision recorded in the SDD ledger, `.superpowers/sdd/2026-11-18-help-desk-app/progress.md`).
 
 ## 2. System model
 
@@ -47,10 +48,10 @@ Personal data is stored with providers outside Colombia (Supabase, Vercel). The 
 ### Trust boundaries
 
 1. **PHP sites to intake API.** The site is trusted, the browser is not. A per-source HMAC-SHA256 over `timestamp + "." + body`, a 300 s skew limit, and rate limits protect it.
-2. **Requester to case page and routes.** The only credential is the case token. A wrong, revoked or swapped token gets the same 404 as an unknown number.
-3. **Browser to staff interface.** Supabase Auth session; only users listed in `staff` get in; RLS enforces it again in the database.
+2. **Requester to case page and routes.** The only credential is the case token. A wrong, revoked or swapped token gets the same 404 as an unknown number. Links stay valid (owner decision, 2026-11-18): each email that carries a link (case created, staff reply) issues a new one and the earlier ones keep working; only "Reenviar enlace" revokes every earlier link, and retention deletes them with the ticket.
+3. **Browser to staff interface.** Supabase Auth session; only users listed in `staff` get in; RLS enforces it again in the database. Login attempts are rate-limited by the app before Supabase sees the password (section 4).
 4. **App server to database.** Requester access uses the service key, which exists only in `src/server/**`. `check:keys` fails the build if a client bundle references it.
-5. **App to SMTP.** Emails carry the ticket number and the link, never the answer text.
+5. **App to SMTP.** Emails carry the ticket number and the link, never the answer text. Implicit TLS on port 465; on any other port STARTTLS is required (`requireTLS`), so the mailbox password never travels in clear.
 
 ### Entry points
 
@@ -72,15 +73,17 @@ Personal data is stored with providers outside Colombia (Supabase, Vercel). The 
 |---|---|
 | Forged intake request | Per-source HMAC, timestamp skew, rotatable secrets, rate limits |
 | Replay or retry duplicating a ticket | Unique `source + request_id`; a repeat returns the same ticket |
-| Token guessing or leakage | 32 random bytes, stored hashed, in the URL fragment, `Referrer-Policy: no-referrer`, `no-store`, `noindex`; per-link rate limits |
+| Token guessing or leakage | 32 random bytes, stored hashed, in the URL fragment, `Referrer-Policy: no-referrer`, `no-store`, `noindex`; per-link rate limits. Because links stay valid after a staff reply, a sender can hold several working links; when a link may have leaked, "Reenviar enlace" revokes all of them and mails one new link |
 | Enumeration of ticket numbers | Same 404 body for unknown number and bad token |
 | Stored XSS through case text | Text rendered only as text; no `dangerouslySetInnerHTML` |
 | Over-long or malformed input | zod bounds plus database constraints; 422 with nothing created |
 | Service key in a browser bundle | `server-only` modules, `check:keys` after build, CI |
 | Cross-staff or anonymous database access | RLS on every table, probes as tests |
-| Personal data in logs or URLs | Rule 7; logs name ticket number and source only |
+| Personal data in logs or URLs | Rule 7; logs name ticket number and source only. A 500 logs one allow-listed code (`src/server/log-codes.ts`: operation and database code, ZodError field paths, or a PostgREST code), never a value or token |
+| Staff password guessing (brute force) | Before `signInWithPassword`, `hit_rate_limit` allows 20 attempts per 15 minutes per client IP (`x-real-ip`, else the first `x-forwarded-for` entry, which Vercel sets) and 5 per 15 minutes per SHA-256 of the lowercased email; both keys are hashed, never stored raw. Over either limit, the same generic message as a wrong password; a counter failure refuses the attempt. Supabase Auth's own per-IP limit sees only the server's IP when login goes through the app, so it acts as one global limit and is not relied on. Minimum password length 12 (local `supabase/config.toml`; the hosted project's Auth setting is set to 12 in Task 7) |
+| Downgrade to HTTP, or framing | The project sets `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload` itself in `next.config.ts` (not left to the platform), plus the CSP of ADR-0001 with `frame-ancestors 'none'` and `X-Frame-Options: DENY`; `poweredByHeader: false` |
 | Data kept too long | Auto-close timers and deletion 12 months after `closed_at` or `last_activity_at` |
-| SMTP down at intake | Ticket still created, `notify_failed_at` set, "reissue link" resends |
+| SMTP down or slow at intake | Emails go out after the response (`after()`), so a site never waits on SMTP. The ticket is created with `notify_failed_at` set; only the sender's sent email clears it, and only while its link is still the newest. Each email is bounded by `MAIL_SEND_BUDGET_MS` (at most 15 000 ms). "Reissue link" resends |
 
 ## 5. Accepted risks and deferrals
 
@@ -90,10 +93,14 @@ On the sites' public forms, a data mismatch always shows the success message, so
 
 ### Deferred: second factor for staff
 
-Version 1 has staff login with email and password only, following ADR-014 section 11: with one administrator, nobody could recover a lost factor. This is a known gap against ASVS L2 in the authentication chapter. Mitigations: a long password, leaked-password protection turned on at the paid plan, rate limits on login. TOTP is added when a second staff user exists. **Owner:** the foundation's owner.
+Version 1 has staff login with email and password only, following ADR-014 section 11: with one administrator, nobody could recover a lost factor. This is a known gap against the chosen ASVS L2 level in the Authentication chapter (V6). Mitigations: a password of at least 12 characters, leaked-password protection turned on at the paid plan, and the app's login limits (section 4). TOTP is added when a second staff user exists. **Owner:** the foundation's owner.
+
+### Accepted: targeted login lockout
+
+The per-email limit means that anyone who knows a staff email can keep that account locked by trying 5 wrong passwords every 15 minutes. The lock ends 15 minutes after the last attempt and never reaches Supabase, so the password is not at risk. With one staff user and an unpublished address the risk is small and accepted. Revisit if it happens, or when a second staff user exists (per-IP limits alone, or CAPTCHA on login).
 
 ### Open items
 
 - Adviser approval for storing personal data with Supabase and Vercel.
 - Privacy policy texts on both sites naming the new processing.
-- The owner chooses and records the ASVS level in section 1.
+- The hosted Supabase project's Auth settings in Task 7: minimum password length 12, sign-up off, leaked-password protection at the paid plan.
