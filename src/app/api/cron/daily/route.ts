@@ -3,8 +3,10 @@
 // ${CRON_SECRET}` automatically when the CRON_SECRET env var is set:
 // https://vercel.com/docs/cron-jobs/manage-cron-jobs#securing-cron-jobs
 // Fails closed: with no CRON_SECRET every call gets 401. Answers counts only.
+// Contract: docs/design/api-contract.md.
 import { timingSafeEqual } from "node:crypto";
 import { runHousekeeping } from "@/server/housekeeping";
+import { safeErrorCode } from "@/server/log-codes";
 
 const HEADERS = { "Cache-Control": "no-store" };
 const reply = (status: number, body: unknown): Response => Response.json(body, { status, headers: HEADERS });
@@ -21,8 +23,8 @@ export async function GET(request: Request): Promise<Response> {
   if (!authorized(request)) return reply(401, { error: "unauthorized" });
   try {
     return reply(200, await runHousekeeping(new Date()));
-  } catch {
-    console.error("cron: housekeeping failed");
+  } catch (error) {
+    console.error(`cron: housekeeping failed [${safeErrorCode(error)}]`);
     return reply(500, { error: "internal" });
   }
 }

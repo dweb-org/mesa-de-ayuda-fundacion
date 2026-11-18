@@ -20,7 +20,10 @@ export async function sendMail(to: string, subject: string, text: string): Promi
     transport = nodemailer.createTransport({
       host: env.SMTP_HOST,
       port: env.SMTP_PORT,
+      // 465 is implicit TLS; any other port must upgrade with STARTTLS or fail,
+      // so the mailbox password never travels in clear.
       secure: env.SMTP_PORT === 465,
+      requireTLS: env.SMTP_PORT !== 465,
       auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
       ...TRANSPORT_TIMEOUTS,
     });

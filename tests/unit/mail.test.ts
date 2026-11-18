@@ -36,3 +36,38 @@ describe("sendMail", () => {
     });
   });
 });
+
+describe("SMTP transport security", () => {
+  const env = (port: string) => ({
+    SMTP_HOST: "smtp.example.org",
+    SMTP_PORT: port,
+    SMTP_USER: "user",
+    SMTP_PASS: "pass",
+    MAIL_FROM: "soporte@example.org",
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  async function transportOptionsFor(port: string) {
+    vi.resetModules();
+    createTransport.mockClear();
+    for (const [k, v] of Object.entries(env(port))) vi.stubEnv(k, v);
+    const { sendMail: send } = await import("@/server/mail");
+    await send("ana@example.org", "Asunto", "Texto");
+    return (createTransport.mock.calls as unknown as [Record<string, unknown>][])[0][0];
+  }
+
+  it("requires STARTTLS on a port other than 465, so credentials never travel in clear", async () => {
+    for (const port of ["587", "25", "2525"]) {
+      expect(await transportOptionsFor(port)).toEqual(expect.objectContaining({ secure: false, requireTLS: true }));
+    }
+  });
+
+  it("uses implicit TLS on port 465", async () => {
+    const options = await transportOptionsFor("465");
+    expect(options.secure).toBe(true);
+    expect(options.requireTLS).toBeFalsy();
+  });
+});

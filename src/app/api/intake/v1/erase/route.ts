@@ -1,6 +1,8 @@
 // POST /api/intake/v1/erase: a signed request to delete every ticket of one
 // sender from the calling source. 200 { deleted }; a repeat returns the same count.
+// Contract: docs/design/api-contract.md.
 import { EraseRequest } from "@/server/intake-schema";
+import { safeErrorCode } from "@/server/log-codes";
 import { invalid, json, rateLimited, readSignedBody, validate } from "@/server/intake-http";
 import { eraseSender, hitRateLimit, INTAKE_LIMITS, RequestIdInUseError } from "@/server/tickets";
 
@@ -22,7 +24,7 @@ export async function POST(request: Request): Promise<Response> {
     return json(200, { deleted });
   } catch (error) {
     if (error instanceof RequestIdInUseError) return invalid(["request_id"]);
-    console.error(`erase: request failed (${source})`);
+    console.error(`erase: request failed (${source}) [${safeErrorCode(error)}]`);
     return json(500, { error: "internal" });
   }
 }

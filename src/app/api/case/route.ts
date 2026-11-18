@@ -3,8 +3,10 @@
 // 404 { error: "not_found" } for every invalid one, whatever the reason;
 // 429 { error: "rate_limited" } past 60 reads of the link in an hour.
 // The token arrives in the body (from the page's URL fragment), never a URL.
+// Contract: docs/design/api-contract.md.
 import { CaseRateLimitedError, getCase } from "@/server/case-access";
 import { internalError, json, notFound, rateLimited, readJsonObject } from "@/server/case-http";
+import { safeErrorCode } from "@/server/log-codes";
 
 export async function POST(request: Request): Promise<Response> {
   const input = await readJsonObject(request);
@@ -14,7 +16,7 @@ export async function POST(request: Request): Promise<Response> {
     return view ? json(200, view) : notFound();
   } catch (error) {
     if (error instanceof CaseRateLimitedError) return rateLimited();
-    console.error("case: read failed");
+    console.error(`case: read failed [${safeErrorCode(error)}]`);
     return internalError();
   }
 }

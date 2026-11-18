@@ -292,17 +292,18 @@ describe("replying", () => {
     expect(view?.messages.at(-1)).toEqual({ author: "requester", body: markup, created_at: expect.any(String) });
   });
 
-  it("emoji and exactly 5000 characters are accepted; empty and 5001 get 422 and store nothing", async () => {
+  it("emoji and exactly 5000 characters are accepted; empty, whitespace-only and 5001 get 422 and store nothing", async () => {
     const t = await aTicket();
     const long = "a".repeat(4998) + "👋";
     expect(long.length).toBe(5000);
     expect((await reply(t.number, t.token, long)).status).toBe(200);
-    for (const body of ["", "a".repeat(5001), 7, null]) {
+    for (const body of ["", " ", " \n\t ", "a".repeat(5001), 7, null]) {
       const res = await reply(t.number, t.token, body);
       expect(res.status).toBe(422);
       expect(await res.json()).toEqual({ error: "invalid", fields: ["body"] });
     }
-    expect(await requesterBodies(t.id)).toEqual(["Mensaje inicial", long]);
+    expect((await reply(t.number, t.token, "  Hola  ")).status).toBe(200);
+    expect(await requesterBodies(t.id)).toEqual(["Mensaje inicial", long, "  Hola  "]);
   });
 
   it("the 11th reply of a link in an hour gets 429", async () => {
@@ -324,7 +325,7 @@ describe("replying", () => {
     expect(mail).toHaveBeenCalledTimes(2);
     for (const [to, subject, text] of mail.mock.calls) {
       expect(to).toBe(process.env.OWNER_NOTIFY_EMAIL);
-      expect(subject).toBe(`Nueva respuesta en ${t.number} (voluntariado)`);
+      expect(subject).toBe(`Nueva respuesta en ${t.number} (Voluntariado)`);
       const all = `${subject}\n${text}`;
       for (const secret of [run, CONTACT_EMAIL, CONTACT_NAME, "Ana", t.token]) expect(all).not.toContain(secret);
     }

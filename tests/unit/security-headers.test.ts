@@ -25,6 +25,8 @@ describe("security headers (SEC-NEXT-007)", () => {
     expect(h["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
     expect(h["X-Frame-Options"]).toBe("DENY");
     expect(h["Permissions-Policy"]).toContain("camera=()");
+    // The project sets HSTS itself (threat model §4; ADR-0001 consequences).
+    expect(h["Strict-Transport-Security"]).toBe("max-age=63072000; includeSubDomains; preload");
     expect(h["Content-Security-Policy-Report-Only"]).toBeUndefined();
     const csp = directives(h["Content-Security-Policy"]);
     expect(csp["default-src"]).toEqual(["'self'"]);
@@ -43,5 +45,13 @@ describe("security headers (SEC-NEXT-007)", () => {
     const csp = directives((await headersFor({ NODE_ENV: "development" }))["Content-Security-Policy"]);
     expect(csp["script-src"]).toContain("'unsafe-eval'");
     expect(csp["connect-src"]).toEqual(["'self'", "ws://localhost:*", "ws://127.0.0.1:*"]);
+  });
+});
+
+describe("framework fingerprint", () => {
+  it("does not send X-Powered-By", async () => {
+    vi.resetModules();
+    const config = (await import("../../next.config")).default;
+    expect(config.poweredByHeader).toBe(false);
   });
 });
