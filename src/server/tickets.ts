@@ -43,6 +43,17 @@ export async function hitRateLimit(key: string, limit: number, windowSeconds: nu
   return data === true;
 }
 
+/** True when the current window is below the limit, so one more hit would be allowed. Counts nothing. */
+export async function peekRateLimit(key: string, limit: number, windowSeconds: number): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin().rpc("peek_rate_limit", {
+    p_key: key,
+    p_limit: limit,
+    p_window_seconds: windowSeconds,
+  });
+  if (error) throw new Error(`peek_rate_limit failed: ${error.code}`);
+  return data === true;
+}
+
 /** Rate-limit key for one sender. The reference is hashed so it is not kept after erasure. */
 export function senderLimitKey(source: Source, senderRef: string): string {
   return `intake:sender:${source}:${createHash("sha256").update(senderRef).digest("hex")}`;
@@ -129,16 +140,19 @@ async function sendIntakeEmails(
   token: string,
   hash: string,
 ): Promise<void> {
-  const budgetMs = mailSendBudgetMs();
+  // The budget is read inside each async callback: a malformed MAIL_SEND_BUDGET_MS
+  // then counts as a failed send (the mark stays set) instead of a throw.
   const [toSender, toOwner] = await Promise.allSettled([
-    withinBudget(budgetMs, async () => {
-      const mail = caseCreatedEmail(number, `${appUrl()}/c/${number}#k=${token}`);
-      await sendMail(email, mail.subject, mail.text);
-    }),
-    withinBudget(budgetMs, async () => {
-      const mail = ownerNotifyEmail(number, source, "nuevo");
-      await sendMail(ownerNotifyAddress(), mail.subject, mail.text);
-    }),
+    (async () =>
+      withinBudget(mailSendBudgetMs(), async () => {
+        const mail = caseCreatedEmail(number, `${appUrl()}/c/${number}#k=${token}`);
+        await sendMail(email, mail.subject, mail.text);
+      }))(),
+    (async () =>
+      withinBudget(mailSendBudgetMs(), async () => {
+        const mail = ownerNotifyEmail(number, source, "nuevo");
+        await sendMail(ownerNotifyAddress(), mail.subject, mail.text);
+      }))(),
   ]);
   if (toSender.status === "fulfilled") {
     const { error } = await getSupabaseAdmin().rpc("clear_notify_mark", { p_number: number, p_token_hash: hash });

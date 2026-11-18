@@ -58,6 +58,14 @@ export function mailSendBudgetMs(): number {
   return Math.min(ms, MAIL_SEND_BUDGET_MAX_MS);
 }
 
+/**
+ * Server secret for the HMAC that keys the staff login limits (login-limit.ts).
+ * Throws when missing or shorter than 32 characters, so login fails closed.
+ */
+export function loginLimitSecret(): string {
+  return z.string().min(32).parse(process.env.LOGIN_LIMIT_SECRET);
+}
+
 /** The Turnstile secret, or null when it is not configured (every check then fails). */
 export function turnstileSecret(): string | null {
   const value = process.env.TURNSTILE_SECRET;

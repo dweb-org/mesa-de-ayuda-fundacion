@@ -220,6 +220,23 @@ describe("POST /api/intake/v1/cases", () => {
     delete process.env.MAIL_SEND_BUDGET_MS;
   });
 
+  it("a malformed MAIL_SEND_BUDGET_MS counts as a failed send: the after-callback does not throw and the mark stays set", async () => {
+    process.env.MAIL_SEND_BUDGET_MS = "abc";
+    const badRef = `MDL-${run}-BADBUDGET`;
+    mail.mockImplementation(() => Promise.resolve());
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(aCase(badRef))));
+      expect(res.status).toBe(201);
+      await expect(runAfter()).resolves.not.toThrow();
+      const [ticket] = await ticketsOf(badRef);
+      expect(ticket.notify_failed_at).not.toBeNull();
+      expect(mail).not.toHaveBeenCalled();
+    } finally {
+      delete process.env.MAIL_SEND_BUDGET_MS;
+    }
+  });
+
   it("an owner notice failure neither sets nor clears the sender flag", async () => {
     const ownerRef = `MDL-${run}-OWNER`;
     mail.mockImplementation((to) =>

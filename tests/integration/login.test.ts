@@ -1,9 +1,9 @@
 // Staff login against the local Supabase stack (npm run test:integration):
-// the per-email and per-IP limits run before Supabase sees the password, and
+// the per-email+IP, per-email and per-IP limits run before Supabase sees the password, and
 // every refusal gets the same generic message. next/headers, next/navigation
 // and the cookie-bound session client are replaced; Auth and hit_rate_limit
 // are real.
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -93,10 +93,17 @@ afterAll(async () => {
   }
 });
 
+async function bucketCount(key: string): Promise<number> {
+  const { data, error } = await db.from("rate_limits").select("count").eq("key", key);
+  if (error) throw error;
+  return (data ?? []).reduce((sum, r) => sum + (r.count as number), 0);
+}
+
 describe("staff login limits", () => {
-  it("are 5 per 15 minutes per email and 20 per 15 minutes per IP", () => {
+  it("are 5 failures per 15 minutes per email+IP, 60 per hour per email, and 20 attempts per 15 minutes per IP", () => {
     expect(LOGIN_LIMITS).toEqual({
-      perEmail: { limit: 5, windowSeconds: 900 },
+      perEmailIp: { limit: 5, windowSeconds: 900 },
+      perEmail: { limit: 60, windowSeconds: 3600 },
       perIp: { limit: 20, windowSeconds: 900 },
     });
   });
@@ -107,7 +114,7 @@ describe("staff login limits", () => {
     expect(await attempt(user.email, user.password)).toBe("redirect:/inbox");
   });
 
-  it("after 5 attempts for one email, the 6th is refused before Supabase sees it, with the generic message", async () => {
+  it("5 failures from one IP lock that email+IP (before Supabase, generic message); the same email from another IP still signs in", async () => {
     fromIp("203.0.113.20");
     const user = await staffUser("lock");
     for (let i = 0; i < 5; i += 1) {
@@ -119,15 +126,51 @@ describe("staff login limits", () => {
     expect(await attempt(user.email, user.password)).toEqual({ error: GENERIC, email: user.email });
     expect(reachedAuth()).toBe(false);
 
-    // The key holds a SHA-256 of the lowercased email, never the email itself.
+    // Another IP is not locked by them.
+    fromIp("203.0.113.21");
+    expect(await attempt(user.email, user.password)).toBe("redirect:/inbox");
+
+    // Keys are HMACs: no raw email or IP.
     const { data } = await db.from("rate_limits").select("key").like("key", "login:%");
     const keys = (data ?? []).map((r) => r.key as string);
-    const hash = createHash("sha256").update(user.email.toLowerCase()).digest("hex");
-    expect(keys).toContain(`login:email:${hash}`);
-    expect(keys).toContain(loginLimitKeys(user.email, "203.0.113.20").ip);
+    const expected = loginLimitKeys(user.email, "203.0.113.20");
+    expect(keys).toContain(expected.emailIp);
+    expect(keys).toContain(expected.email);
+    expect(keys).toContain(expected.ip);
     for (const key of keys) {
       expect(key).not.toContain("@");
       expect(key).not.toContain("203.0.113");
+    }
+  });
+
+  it("a successful sign-in never counts towards the email+IP or email limits", async () => {
+    fromIp("203.0.113.40");
+    const user = await staffUser("success");
+    for (let i = 0; i < 7; i += 1) expect(await attempt(user.email, user.password)).toBe("redirect:/inbox");
+    const keys = loginLimitKeys(user.email, "203.0.113.40");
+    expect(await bucketCount(keys.emailIp)).toBe(0);
+    expect(await bucketCount(keys.email)).toBe(0);
+    // Only the per-IP counter saw them.
+    expect(await bucketCount(keys.ip)).toBe(7);
+    // A wrong password afterwards still reaches Supabase and counts once.
+    expect(await attempt(user.email, "contraseña-equivocada")).toEqual({ error: GENERIC, email: user.email });
+    expect(reachedAuth()).toBe(true);
+    expect(await bucketCount(keys.emailIp)).toBe(1);
+    expect(await bucketCount(keys.email)).toBe(1);
+  });
+
+  it("60 failures per hour for one email, from any IPs, lock it everywhere", async () => {
+    const user = await staffUser("cap");
+    const keys = loginLimitKeys(user.email, "198.51.100.50");
+    // 59 earlier failures are counted straight into the email bucket; the 60th goes through signIn.
+    for (let i = 0; i < 59; i += 1) await hitRateLimit(keys.email, 1000, LOGIN_LIMITS.perEmail.windowSeconds);
+    fromIp("198.51.100.50");
+    expect(await attempt(user.email, "contraseña-equivocada")).toEqual({ error: GENERIC, email: user.email });
+    expect(reachedAuth()).toBe(true);
+    for (const ip of ["198.51.100.50", "198.51.100.51"]) {
+      fromIp(ip);
+      expect(await attempt(user.email, user.password)).toEqual({ error: GENERIC, email: user.email });
+      expect(reachedAuth()).toBe(false);
     }
   });
 
@@ -152,5 +195,20 @@ describe("staff login limits", () => {
     fromIp("203.0.113.30");
     expect(await attempt("no-es-un-correo", "x")).toEqual({ error: GENERIC, email: "no-es-un-correo" });
     expect(ctx.sessions).toHaveLength(0);
+  });
+
+  it("without LOGIN_LIMIT_SECRET no attempt reaches Supabase, and the message is the same", async () => {
+    fromIp("203.0.113.50");
+    const user = await staffUser("nosecret");
+    const secret = process.env.LOGIN_LIMIT_SECRET;
+    delete process.env.LOGIN_LIMIT_SECRET;
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await attempt(user.email, user.password)).toEqual({ error: GENERIC, email: user.email });
+      expect(ctx.sessions).toHaveLength(0);
+    } finally {
+      process.env.LOGIN_LIMIT_SECRET = secret;
+      spy.mockRestore();
+    }
   });
 });

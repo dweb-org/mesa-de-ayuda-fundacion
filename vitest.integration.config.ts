@@ -48,6 +48,7 @@ export default defineConfig({
       NEXT_PUBLIC_SUPABASE_ANON_KEY: supabase.anonKey,
       SUPABASE_SERVICE_ROLE_KEY: supabase.serviceKey,
       APP_URL: "http://localhost:3000",
+      LOGIN_LIMIT_SECRET: "integration-test-login-limit-secret-0123456789",
       OWNER_NOTIFY_EMAIL: "owner@example.org",
       SUPPORT_SECRET_RECLUTAMIENTO: "test-secret-reclutamiento",
       SUPPORT_SECRET_VOLUNTARIADO: "test-secret-voluntariado",
