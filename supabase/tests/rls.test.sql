@@ -1,5 +1,5 @@
 begin;
-select plan(15);
+select plan(17);
 
 insert into auth.users (id, instance_id, aud, role, email)
 values
@@ -19,6 +19,12 @@ insert into public.intake_requests (source, request_id, kind, ticket_id, result)
 values ('reclutamiento', '00000000-0000-0000-0000-0000000000c1', 'case', '00000000-0000-0000-0000-0000000000b1', '{}');
 insert into public.rate_limits (key, window_start, count) values ('k', now(), 1);
 
+-- RLS is on for every table in public (also catches future tables without it).
+select is(
+  (select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity),
+  0, 'RLS enabled on every public table');
+
 -- anon reads nothing: every table refuses it outright.
 set local role anon;
 select throws_ok('select * from public.tickets', '42501', null, 'anon cannot read tickets');
@@ -35,6 +41,7 @@ set local role authenticated;
 set local request.jwt.claims to '{"sub":"00000000-0000-0000-0000-0000000000a2","role":"authenticated"}';
 select is((select count(*)::int from public.tickets), 0, 'non-staff reads 0 tickets');
 select is((select count(*)::int from public.messages), 0, 'non-staff reads 0 messages');
+select is((select count(*)::int from public.ticket_events), 0, 'non-staff reads 0 ticket_events');
 reset role;
 
 -- staff
