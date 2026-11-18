@@ -1,3 +1,4 @@
+import "server-only";
 // Bounds how long a request waits for one email (MAIL_SEND_BUDGET_MS).
 
 /** Runs send, rejecting when it has not finished within ms. */

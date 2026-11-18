@@ -22,9 +22,9 @@ export const SOURCE_LABELS: Record<TicketSource, string> = {
 export const SENDER_KIND_VALUES = ["candidate", "volunteer", "manager"] as const;
 export type SenderKind = (typeof SENDER_KIND_VALUES)[number];
 export const SENDER_KIND_LABELS: Record<SenderKind, string> = {
-  candidate: "Candidato",
-  volunteer: "Voluntario",
-  manager: "Responsable",
+  candidate: "Candidata/o",
+  volunteer: "Voluntaria/o",
+  manager: "Gestor/a",
 };
 
 export const CATEGORY_LABELS: Record<string, string> = {

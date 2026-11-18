@@ -1,9 +1,57 @@
 import type { NextConfig } from "next";
 
+// Security headers for every route (K065 SEC-NEXT-007). CSP strategy: no
+// nonces, 'unsafe-inline' for scripts and styles accepted on record in
+// docs/architecture/decisions/ADR-0001-csp.md. Values are fixed at build time.
+const dev = process.env.NODE_ENV === "development";
+const TURNSTILE = "https://challenges.cloudflare.com";
+
+function supabaseOrigin(): string[] {
+  try {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    return url ? [new URL(url).origin] : [];
+  } catch {
+    return [];
+  }
+}
+
+function contentSecurityPolicy(): string {
+  const directives: Record<string, string[]> = {
+    "default-src": ["'self'"],
+    "script-src": ["'self'", "'unsafe-inline'", TURNSTILE, ...(dev ? ["'unsafe-eval'"] : [])],
+    // Inline style attributes from React, Radix and Sonner.
+    "style-src": ["'self'", "'unsafe-inline'"],
+    "img-src": ["'self'", "data:", "blob:"],
+    "font-src": ["'self'"],
+    "connect-src": ["'self'", ...supabaseOrigin(), ...(dev ? ["ws://localhost:*", "ws://127.0.0.1:*"] : [])],
+    "frame-src": [TURNSTILE],
+    "frame-ancestors": ["'none'"],
+    "base-uri": ["'self'"],
+    "form-action": ["'self'"],
+    "object-src": ["'none'"],
+  };
+  return Object.entries(directives)
+    .map(([name, values]) => `${name} ${values.join(" ")}`)
+    .join("; ");
+}
+
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: contentSecurityPolicy() },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
+        ],
+      },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {

@@ -1,3 +1,4 @@
+import "server-only";
 // Case link tokens: 32 random bytes, base64url. Only the SHA-256 hex is stored.
 import { createHash, randomBytes } from "node:crypto";
 

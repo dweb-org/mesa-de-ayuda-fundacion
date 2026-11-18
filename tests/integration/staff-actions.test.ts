@@ -145,8 +145,8 @@ describe("authorization", () => {
 });
 
 describe("staffReply", () => {
-  it("an internal note sends no mail, leaves the status and is stored as internal", async () => {
-    const t = await aTicket();
+  it("an internal note sends no mail, changes nothing else and is stored as internal", async () => {
+    const t = await aTicket({ notify_failed_at: new Date().toISOString() });
     const before = await ticketRow(t.id);
     const result = await staffReply(staffDb, t.number, "Nota solo para el equipo", true);
     expect(result).toEqual({ ok: true, mailed: false });
@@ -154,12 +154,15 @@ describe("staffReply", () => {
     const after = await ticketRow(t.id);
     expect(after?.status).toBe("waiting_on_staff");
     expect(after?.last_activity_at).toBe(before?.last_activity_at);
+    expect(after?.notify_failed_at).toBe(before?.notify_failed_at);
+    const { data: links } = await db.from("case_links").select("token_hash, revoked_at").eq("ticket_id", t.id);
+    expect(links).toEqual([{ token_hash: hashToken(t.token), revoked_at: null }]);
     const { data } = await db.from("messages").select("author, body, internal").eq("ticket_id", t.id).eq("author", "staff");
     expect(data).toEqual([{ author: "staff", body: "Nota solo para el equipo", internal: true }]);
   });
 
-  it("a reply mails the sender a working link without the answer text and waits on the person", async () => {
-    const t = await aTicket();
+  it("a reply mails the sender the only active link, without the answer text, and waits on the person", async () => {
+    const t = await aTicket({ notify_failed_at: new Date().toISOString() });
     const body = `Respuesta ${run} <b>con marcas</b>`;
     const result = await staffReply(staffDb, t.number, body, false);
     expect(result).toEqual({ ok: true, mailed: true });
@@ -169,9 +172,15 @@ describe("staffReply", () => {
     expect(subject).toBe(`Hay una respuesta en tu caso ${t.number}`);
     expect(text).not.toContain(body);
     const token = text.match(/#k=([A-Za-z0-9_-]{43})/)?.[1] ?? "";
-    const { data: link } = await db.from("case_links").select("revoked_at").eq("token_hash", hashToken(token)).single();
-    expect(link?.revoked_at).toBeNull();
-    expect((await ticketRow(t.id))?.status).toBe("waiting_on_requester");
+    // One active link per ticket: the previous token is revoked.
+    const { data: old } = await db.from("case_links").select("revoked_at").eq("token_hash", hashToken(t.token)).single();
+    expect(old?.revoked_at).not.toBeNull();
+    const { data: active } = await db.from("case_links").select("token_hash").eq("ticket_id", t.id).is("revoked_at", null);
+    expect(active).toEqual([{ token_hash: hashToken(token) }]);
+    const row = await ticketRow(t.id);
+    expect(row?.status).toBe("waiting_on_requester");
+    // The sender now holds a working link: the "correo no enviado" mark is cleared.
+    expect(row?.notify_failed_at).toBeNull();
   });
 
   it("a reply sets the status the owner chose", async () => {

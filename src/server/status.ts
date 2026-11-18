@@ -1,3 +1,4 @@
+import "server-only";
 // Status rules (design spec §5.4) and the timers of the daily jobs.
 import type { TicketStatus } from "@/lib/ticket-labels";
 

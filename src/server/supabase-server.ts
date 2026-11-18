@@ -1,3 +1,4 @@
+import "server-only";
 // The caller's own Supabase session, read from and written to the request's
 // cookies (@supabase/ssr). Reads through it go through RLS; it never holds the
 // service key.

@@ -1,3 +1,4 @@
+import "server-only";
 // Outgoing mail over SMTP (the foundation's mailbox). Throws on failure.
 import nodemailer, { type Transporter } from "nodemailer";
 import { mailEnv } from "./env";

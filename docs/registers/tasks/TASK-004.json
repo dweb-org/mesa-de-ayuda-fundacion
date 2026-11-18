@@ -24,7 +24,10 @@
     "src/proxy.ts",
     "src/app/(staff)/",
     "supabase/migrations/20261118000005_staff_actions.sql",
-    "src/app/globals.css"
+    "src/app/globals.css",
+    "supabase/migrations/20261118000006_one_active_link.sql",
+    "next.config.ts",
+    "src/server/ (server-only imports)"
   ],
   "approval_id": "APR-001",
   "requirement_ids": [
@@ -37,6 +40,7 @@
     "tests/unit/status.test.ts",
     "tests/integration/staff-actions.test.ts",
     "tests/unit/contrast.test.ts",
-    "supabase/tests/staff_rpc.test.sql"
+    "supabase/tests/staff_rpc.test.sql",
+    "tests/unit/security-headers.test.ts"
   ]
 }

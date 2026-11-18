@@ -1,3 +1,4 @@
+import "server-only";
 // The service-role Supabase client. SUPABASE_SERVICE_ROLE_KEY is read here and
 // nowhere else (K060 CHK-SERVICE-KEY-CLIENT); only src/server imports this.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";

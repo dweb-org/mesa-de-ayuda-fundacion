@@ -1,4 +1,5 @@
 "use server";
+import "server-only";
 // Staff Server Actions. Each is a public endpoint (SEC-NEXT-001): the core
 // function it calls checks the caller with is_staff() through the request's
 // own session and validates the input before any service-role write.

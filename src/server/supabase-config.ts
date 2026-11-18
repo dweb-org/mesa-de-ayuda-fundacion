@@ -1,3 +1,4 @@
+import "server-only";
 // Public Supabase settings and the session cookie attributes, shared by the
 // session client and the proxy. Cookies are SameSite=Lax and httpOnly
 // (SEC-NEXT-002): no browser code reads the session.

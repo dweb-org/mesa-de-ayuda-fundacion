@@ -1,3 +1,4 @@
+import "server-only";
 // Shared steps of the signed intake routes. Order: read the raw body, verify
 // the signature, rate-limit (a case's repeat lookup sits between the per-source
 // and per-sender limits), then validate. No response echoes a submitted value.

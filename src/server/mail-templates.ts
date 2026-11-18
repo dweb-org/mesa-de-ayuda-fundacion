@@ -1,3 +1,4 @@
+import "server-only";
 // Email text (Spanish). It never holds the case text or an answer; the owner's
 // notice names only the ticket number and the source.
 import type { Source } from "./signing";

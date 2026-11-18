@@ -1,3 +1,4 @@
+import "server-only";
 // Staff operations. Each takes the caller's own Supabase session client,
 // checks it with is_staff() through that session, validates its input, and
 // only then writes with the service role. The server actions in
@@ -61,10 +62,11 @@ async function setNotifyFailed(number: string, failedAt: Date | null): Promise<v
 }
 
 /**
- * A reply (internal false) or an internal note. A reply emails the sender a
- * new case link (the old ones keep working; only the hash is stored, so the
- * existing token cannot be resent). A failed reply email marks the ticket
- * "correo no enviado"; a sent one leaves the mark as it was.
+ * A reply (internal false) or an internal note. A reply issues a new case link,
+ * revoking the ticket's earlier ones in the same transaction (one active link
+ * per ticket; only hashes are stored, so an old token cannot be resent), and
+ * emails it. A sent email clears "correo no enviado"; a failed one sets it.
+ * A note sends nothing and leaves the links and the mark alone.
  */
 export async function staffReply(
   session: SupabaseClient,
@@ -100,10 +102,10 @@ export async function staffReply(
 
   const { contact_email } = data as { contact_email: string };
   const mailed = await trySend(contact_email, staffReplyEmail(input.data.number, caseLink(input.data.number, link.token)));
-  if (!mailed) {
-    console.error(`staff: reply mail not sent for ${input.data.number}`);
-    await setNotifyFailed(input.data.number, new Date());
-  }
+  // The emailed link is now the ticket's only active one: a sent email means the
+  // sender holds a working link (clear the mark); a failed one means they may not.
+  if (!mailed) console.error(`staff: reply mail not sent for ${input.data.number}`);
+  await setNotifyFailed(input.data.number, mailed ? null : new Date());
   return { ok: true, mailed };
 }
 

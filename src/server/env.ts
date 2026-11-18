@@ -1,3 +1,4 @@
+import "server-only";
 // Environment variables for server code, parsed with zod when first needed
 // (not at import, so `next build` runs without them). The service key is read
 // only in supabase-admin.ts.

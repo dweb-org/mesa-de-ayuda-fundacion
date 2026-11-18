@@ -1,5 +1,5 @@
 begin;
-select plan(13);
+select plan(14);
 
 -- Only the service role runs the staff write functions; the server checks
 -- is_staff() through the caller's session before calling them.
@@ -37,7 +37,9 @@ select is(
 select ok((select resolved_at is not null and status = 'resolved' from public.tickets where number = 'SOP-900101'),
   'resolved stamps resolved_at');
 select is((select count(*)::int from public.case_links where ticket_id = '00000000-0000-0000-0000-0000000000d2' and revoked_at is null),
-  2, 'a reply adds a link and keeps the old one');
+  1, 'a reply leaves exactly one active link');
+select isnt((select revoked_at from public.case_links where token_hash = repeat('1', 64)),
+  null, 'a reply revokes the previous link');
 
 select ok(public.staff_set_status('SOP-900101', '00000000-0000-0000-0000-0000000000d1', 'closed'), 'set_status finds the ticket');
 select ok((select closed_at is not null and resolved_at is not null from public.tickets where number = 'SOP-900101'),

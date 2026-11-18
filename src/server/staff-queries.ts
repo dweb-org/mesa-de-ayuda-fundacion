@@ -1,3 +1,4 @@
+import "server-only";
 // Reads for the staff pages, through the caller's own session (RLS limits them
 // to staff). Each returns only the fields its screen renders.
 import type { SupabaseClient } from "@supabase/supabase-js";

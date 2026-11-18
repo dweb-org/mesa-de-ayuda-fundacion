@@ -1,0 +1,28 @@
+{
+  "id": "DEP-server-only",
+  "package": "server-only",
+  "ecosystem": "npm",
+  "manifest": "package.json",
+  "version": "0.0.1",
+  "dependency_type": "runtime",
+  "need": "K065 FE-NEXT-001 (MUST): every module in src/server starts with `import \"server-only\"`, so `next build` fails when a Client Component imports one, directly or indirectly. Its `react-server` export is an empty module; the default export throws. Vitest aliases it to the empty module (vitest.config.ts, vitest.integration.config.ts), test config only. No dependencies. Licence policy (SEC-SUPPLY-010): MIT is on the allow list.",
+  "alternatives": [
+    "ESLint no-restricted-imports only (already set for src/components and src/lib): misses indirect imports and files outside those folders",
+    "A custom build check over the client bundles: more code to own; check:keys already covers the service key specifically"
+  ],
+  "licence": "MIT",
+  "maintenance": {
+    "last_release": "2022-09-03",
+    "maintainers": 1,
+    "note": "Published by the React team (sebmarkbage); the package Next.js documents for this purpose. A two-file package that has not needed a release since 0.0.1. Pinned exact."
+  },
+  "vulnerabilities": {
+    "checked_at": "2026-11-18",
+    "tool": "npm audit --omit=dev",
+    "known": [],
+    "note": "No advisory for server-only."
+  },
+  "recorded_at": "2026-11-18",
+  "recorded_by": "Claude (agent)",
+  "task_ids": ["TASK-004"]
+}

@@ -1,3 +1,4 @@
+import "server-only";
 // Request signing for the intake API: X-Signature is the lowercase hex
 // HMAC-SHA256 of `timestamp + "." + rawBody` under the source's secret.
 import { createHmac, timingSafeEqual } from "node:crypto";

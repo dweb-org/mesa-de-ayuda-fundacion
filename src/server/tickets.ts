@@ -1,3 +1,4 @@
+import "server-only";
 // Intake: create a ticket from a signed case, and erase a sender's tickets.
 // Logs name only the ticket number and the source (rule 7).
 import { createHash } from "node:crypto";

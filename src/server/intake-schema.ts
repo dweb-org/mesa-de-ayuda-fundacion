@@ -1,3 +1,4 @@
+import "server-only";
 // Bodies of the intake API. Text is kept exactly as sent (no trimming or
 // escaping): it is stored as given and always rendered as text.
 import { z } from "zod";

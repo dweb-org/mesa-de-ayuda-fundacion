@@ -1,4 +1,5 @@
 "use server";
+import "server-only";
 // Login and logout. Email and password only (no sign-up, no social login, no
 // second factor: ADR-014 §11). A user outside `staff` is signed out again and
 // gets the same message as a wrong password.
