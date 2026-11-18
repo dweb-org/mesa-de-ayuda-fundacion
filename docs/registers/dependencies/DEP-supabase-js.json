@@ -1,0 +1,29 @@
+{
+  "id": "DEP-supabase-js",
+  "package": "@supabase/supabase-js",
+  "ecosystem": "npm",
+  "manifest": "package.json",
+  "version": "2.119.1",
+  "dependency_type": "runtime",
+  "need": "The server's service-role client (src/server/supabase-admin.ts) calls the intake RPCs and hit_rate_limit and reads and updates tickets; later tasks use it for staff sessions (auth) and the case page. Licence policy (SEC-SUPPLY-010): MIT is on the allow list; its transitive runtime packages (@supabase/auth-js, functions-js, postgrest-js, realtime-js, storage-js, phoenix, iceberg-js: MIT; tslib: 0BSD) are on the allow list too.",
+  "alternatives": [
+    "A direct Postgres driver (pg, postgres.js) with the database password: a second credential and connection pooling to manage on Vercel, and no Supabase Auth for the staff login",
+    "Calling PostgREST with fetch by hand: re-implements the client's auth headers, RPC calls and error shapes",
+    "@supabase/postgrest-js alone: covers the server calls but not the staff login in Task 4"
+  ],
+  "licence": "MIT",
+  "maintenance": {
+    "last_release": "2026-11-18",
+    "maintainers": 2,
+    "note": "Published by Supabase (supabase.io maintainers); repository github.com/supabase/supabase-js. Frequent releases. 2.119.1 was published on the day it was recorded (the version the plan fixed); pinned exact."
+  },
+  "vulnerabilities": {
+    "checked_at": "2026-11-18",
+    "tool": "npm audit --omit=dev",
+    "known": [],
+    "note": "No advisory for @supabase/supabase-js or its dependencies."
+  },
+  "recorded_at": "2026-11-18",
+  "recorded_by": "Claude (agent)",
+  "task_ids": ["TASK-003"]
+}

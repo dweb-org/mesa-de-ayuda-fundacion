@@ -29,7 +29,7 @@ jobs:
       - uses: supabase/setup-cli@v1
         if: hashFiles('supabase/config.toml') != ''
         with:
-          version: latest
+          version: 3.1.0
 
       - name: Start local Supabase
         if: hashFiles('supabase/config.toml') != ''
@@ -38,6 +38,10 @@ jobs:
       - name: Database tests (RLS probes)
         if: hashFiles('supabase/config.toml') != ''
         run: supabase test db
+
+      - name: Integration tests (intake API against local Supabase, mail stubbed)
+        if: hashFiles('supabase/config.toml') != ''
+        run: npm run test:integration
 
       - name: Stop local Supabase
         if: always() && hashFiles('supabase/config.toml') != ''

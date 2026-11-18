@@ -5,7 +5,8 @@
   ],
   "scenario": "signed intake creates one ticket; a repeat returns the same number without a second email; mail failure still creates the ticket",
   "steps": [
-    "Run tests/integration/intake.test.ts"
+    "Start local Supabase: npx supabase@3.1.0 start",
+    "Run npm run test:integration (tests/integration/intake.test.ts)"
   ],
   "expected_result": "signed intake creates one ticket; a repeat returns the same number without a second email; mail failure still creates the ticket",
   "priority": "P1",

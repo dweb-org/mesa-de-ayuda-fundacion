@@ -1,0 +1,104 @@
+// Intake: create a ticket from a signed case, and erase a sender's tickets.
+// Logs name only the ticket number and the source (rule 7).
+import { createHash } from "node:crypto";
+import { appUrl, ownerNotifyAddress } from "./env";
+import type { EraseRequest, IntakeCase } from "./intake-schema";
+import { sendMail } from "./mail";
+import { caseCreatedEmail, ownerNotifyEmail } from "./mail-templates";
+import type { Source } from "./signing";
+import { getSupabaseAdmin } from "./supabase-admin";
+import { newCaseToken } from "./tokens";
+
+/** The request_id was already used by the other kind of intake request. */
+export class RequestIdInUseError extends Error {
+  constructor() {
+    super("request_id_in_use");
+  }
+}
+
+const REQUEST_ID_IN_USE = "MA001";
+
+export const INTAKE_LIMITS = {
+  perSource: { limit: 60, windowSeconds: 60 },
+  perSender: { limit: 5, windowSeconds: 3600 },
+} as const;
+
+/** True when the call is allowed. Counts one hit. */
+export async function hitRateLimit(key: string, limit: number, windowSeconds: number): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin().rpc("hit_rate_limit", {
+    p_key: key,
+    p_limit: limit,
+    p_window_seconds: windowSeconds,
+  });
+  if (error) throw new Error(`hit_rate_limit failed: ${error.code}`);
+  return data === true;
+}
+
+/** Rate-limit key for one sender. The reference is hashed so it is not kept after erasure. */
+export function senderLimitKey(source: Source, senderRef: string): string {
+  return `intake:sender:${source}:${createHash("sha256").update(senderRef).digest("hex")}`;
+}
+
+export async function createTicketFromIntake(
+  source: Source,
+  input: IntakeCase,
+): Promise<{ number: string; created: boolean }> {
+  const db = getSupabaseAdmin();
+  const { token, hash } = newCaseToken();
+  const { data, error } = await db.rpc("create_ticket_from_intake", {
+    p_source: source,
+    p_request_id: input.request_id,
+    p_sender_kind: input.sender_kind,
+    p_sender_ref: input.sender_ref,
+    p_name: input.name,
+    p_email: input.email,
+    p_category: input.category,
+    p_subject: input.subject,
+    p_message: input.message,
+    p_context: input.context ?? null,
+    p_token_hash: hash,
+  });
+  if (error?.code === REQUEST_ID_IN_USE) throw new RequestIdInUseError();
+  if (error) throw new Error(`create_ticket_from_intake failed: ${error.code}`);
+  const result = data as { number: string; created: boolean };
+  if (!result.created) return result;
+
+  // After commit: mail never undoes the ticket. A failed sender email marks the
+  // ticket so the inbox shows "correo no enviado" and "reenviar enlace" retries.
+  // A missing mail setting counts as a failed send, not as a failed intake.
+  const { number } = result;
+  const [toSender, toOwner] = await Promise.allSettled([
+    (async () => {
+      const mail = caseCreatedEmail(number, `${appUrl()}/c/${number}#k=${token}`);
+      await sendMail(input.email, mail.subject, mail.text);
+    })(),
+    (async () => {
+      const mail = ownerNotifyEmail(number, source, "nuevo");
+      await sendMail(ownerNotifyAddress(), mail.subject, mail.text);
+    })(),
+  ]);
+  if (toSender.status === "rejected") {
+    console.error(`intake: sender mail not sent for ${number} (${source})`);
+    const { error: markError } = await db
+      .from("tickets")
+      .update({ notify_failed_at: new Date().toISOString() })
+      .eq("number", number);
+    if (markError) console.error(`intake: could not mark notify_failed_at for ${number} (${source})`);
+  }
+  if (toOwner.status === "rejected") {
+    console.error(`intake: owner notice not sent for ${number} (${source})`);
+  }
+  return result;
+}
+
+export async function eraseSender(source: Source, input: EraseRequest): Promise<{ deleted: number }> {
+  const { data, error } = await getSupabaseAdmin().rpc("erase_sender_from_intake", {
+    p_source: source,
+    p_request_id: input.request_id,
+    p_sender_kind: input.sender_kind,
+    p_sender_ref: input.sender_ref,
+  });
+  if (error?.code === REQUEST_ID_IN_USE) throw new RequestIdInUseError();
+  if (error) throw new Error(`erase_sender_from_intake failed: ${error.code}`);
+  return { deleted: data as number };
+}

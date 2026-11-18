@@ -1,0 +1,29 @@
+{
+  "id": "DEP-nodemailer",
+  "package": "nodemailer",
+  "ecosystem": "npm",
+  "manifest": "package.json",
+  "version": "10.6.0",
+  "dependency_type": "runtime",
+  "need": "Sends the sender's case-link email and the owner's notice over SMTP with the foundation's mailbox (design §5.6: no new email provider), behind sendMail in src/server/mail.ts. Licence policy (SEC-SUPPLY-010): MIT-0 is on the allow list; no review needed.",
+  "alternatives": [
+    "A transactional email provider's SDK (Resend, Postmark): a new provider and account, which the design rules out for version 1 unless Vercel cannot reach the SMTP port",
+    "Writing an SMTP client in-house on node:net/node:tls: STARTTLS, auth and MIME encoding to own and test, no benefit",
+    "emailjs or other SMTP clients: smaller user base and less maintained than nodemailer"
+  ],
+  "licence": "MIT-0",
+  "maintenance": {
+    "last_release": "2026-11-15",
+    "maintainers": 1,
+    "note": "Published by andris (the author); repository github.com/nodemailer/nodemailer. No runtime dependencies; ships its own TypeScript types. Pinned exact (10.6.0)."
+  },
+  "vulnerabilities": {
+    "checked_at": "2026-11-18",
+    "tool": "npm audit --omit=dev",
+    "known": [],
+    "note": "No advisory for nodemailer 10.6.0."
+  },
+  "recorded_at": "2026-11-18",
+  "recorded_by": "Claude (agent)",
+  "task_ids": ["TASK-003"]
+}

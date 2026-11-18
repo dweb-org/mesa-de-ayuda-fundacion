@@ -1,0 +1,48 @@
+// Integration tests run against the local Supabase stack (`npx supabase@3.1.0 start`).
+// The local API URL and service key are read from `supabase status` at run time,
+// passed to the tests through `test.env`, and never written to disk or printed.
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "vitest/config";
+
+function localSupabase(): { url: string; serviceKey: string } {
+  let out: string;
+  try {
+    out = execFileSync("npx", ["-y", "supabase@3.1.0", "status", "-o", "env"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+  } catch {
+    throw new Error("Local Supabase is not running. Start it with `npx supabase@3.1.0 start`.");
+  }
+  const vars = new Map<string, string>();
+  for (const line of out.split("\n")) {
+    const match = line.match(/^([A-Z_]+)="?(.*?)"?$/);
+    if (match) vars.set(match[1], match[2]);
+  }
+  const url = vars.get("API_URL");
+  const serviceKey = vars.get("SERVICE_ROLE_KEY") ?? vars.get("SECRET_KEY");
+  if (!url || !serviceKey) throw new Error("`supabase status` did not report API_URL and the service key.");
+  return { url, serviceKey };
+}
+
+const supabase = localSupabase();
+
+export default defineConfig({
+  resolve: {
+    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+  },
+  test: {
+    environment: "node",
+    include: ["tests/integration/**/*.test.ts"],
+    fileParallelism: false,
+    env: {
+      NEXT_PUBLIC_SUPABASE_URL: supabase.url,
+      SUPABASE_SERVICE_ROLE_KEY: supabase.serviceKey,
+      APP_URL: "http://localhost:3000",
+      OWNER_NOTIFY_EMAIL: "owner@example.org",
+      SUPPORT_SECRET_RECLUTAMIENTO: "test-secret-reclutamiento",
+      SUPPORT_SECRET_VOLUNTARIADO: "test-secret-voluntariado",
+    },
+  },
+});

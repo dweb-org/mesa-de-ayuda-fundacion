@@ -1,0 +1,31 @@
+{
+  "id": "DEP-zod",
+  "package": "zod",
+  "ecosystem": "npm",
+  "manifest": "package.json",
+  "version": "4.6.7",
+  "dependency_type": "runtime",
+  "need": "Validates every boundary input (engineering standard §3): the intake and erase bodies with the design's field bounds (src/server/intake-schema.ts), the environment variables (src/server/env.ts, src/server/supabase-admin.ts), and later the case page, staff actions and cron. The 422 response lists the failing field names from its issues. Licence policy (SEC-SUPPLY-010): MIT is on the allow list; no review needed.",
+  "alternatives": [
+    "Hand-written validators: more code to own and test for every boundary, easy to drift from the bounds, and no typed output",
+    "valibot: smaller bundle, but the boundaries run on the server where size does not matter, and zod is already in the tree through shadcn",
+    "ajv with JSON Schema: no inferred TypeScript types without extra tooling"
+  ],
+  "licence": "MIT",
+  "maintenance": {
+    "last_release": "2026-10-12",
+    "maintainers": 1,
+    "note": "Published by colinhacks (the author); repository github.com/colinhacks/zod. Widely used, actively released. Pinned exact (4.6.7)."
+  },
+  "vulnerabilities": {
+    "checked_at": "2026-11-18",
+    "tool": "npm audit --omit=dev",
+    "known": [],
+    "note": "No advisory for zod. The only open advisory in the tree is the moderate minimatch one (GHSA-g3hv-75wg-m249) through shadcn's @ts-morph/common, recorded in DEP-cn."
+  },
+  "recorded_at": "2026-11-18",
+  "recorded_by": "Claude (agent)",
+  "task_ids": [
+    "TASK-003"
+  ]
+}

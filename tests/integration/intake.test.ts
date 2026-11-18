@@ -1,0 +1,267 @@
+// Runs against the local Supabase stack (npm run test:integration). Mail is stubbed.
+import { randomUUID } from "node:crypto";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/server/mail", () => ({ sendMail: vi.fn(async () => {}) }));
+
+import { POST as postCase } from "@/app/api/intake/v1/cases/route";
+import { POST as postErase } from "@/app/api/intake/v1/erase/route";
+import { sendMail } from "@/server/mail";
+import { signBody } from "@/server/signing";
+import { getSupabaseAdmin } from "@/server/supabase-admin";
+import { hashToken } from "@/server/tokens";
+
+const mail = vi.mocked(sendMail);
+const db = getSupabaseAdmin();
+const run = randomUUID().slice(0, 8);
+const SECRET = process.env.SUPPORT_SECRET_RECLUTAMIENTO ?? "";
+
+function signed(path: string, body: string, secret = SECRET): Request {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  return new Request(`http://localhost${path}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Source": "reclutamiento",
+      "X-Timestamp": timestamp,
+      "X-Signature": signBody(secret, timestamp, body),
+    },
+    body,
+  });
+}
+
+function aCase(senderRef: string, overrides: Record<string, unknown> = {}) {
+  return {
+    request_id: randomUUID(),
+    sender_kind: "candidate",
+    sender_ref: senderRef,
+    name: "Ana Prueba",
+    email: `ana.${run}@example.org`,
+    category: "postulacion",
+    subject: "No puedo subir mi CV",
+    message: `Texto del caso ${run}: <script>alert(1)</script> 👋🏽`,
+    context: "Vacante: Coordinación",
+    ...overrides,
+  };
+}
+
+async function ticketsOf(senderRef: string) {
+  const { data, error } = await db
+    .from("tickets")
+    .select("id, number, notify_failed_at")
+    .eq("source", "reclutamiento")
+    .eq("sender_ref", senderRef);
+  if (error) throw error;
+  return data;
+}
+
+async function countWhere(table: string, column: string, value: string): Promise<number> {
+  const { count, error } = await db.from(table).select("*", { count: "exact", head: true }).eq(column, value);
+  if (error) throw error;
+  return count ?? 0;
+}
+
+beforeAll(async () => {
+  // Earlier local runs must not leave this run over a limit.
+  const { error } = await db.from("rate_limits").delete().neq("key", "");
+  if (error) throw error;
+});
+
+// Rows this run leaves without a ticket (the erase audit event and request).
+const eraseEventIds: string[] = [];
+const eraseRequestIds: string[] = [];
+
+afterAll(async () => {
+  // Leave the local database as found: the pgTAP tests count rows and restart the sequence.
+  const results = await Promise.all([
+    db.from("tickets").delete().like("sender_ref", `MDL-${run}-%`),
+    db.from("ticket_events").delete().in("id", eraseEventIds),
+    db.from("intake_requests").delete().in("request_id", eraseRequestIds),
+    db.from("rate_limits").delete().neq("key", ""),
+  ]);
+  for (const { error } of results) if (error) throw error;
+});
+
+beforeEach(() => {
+  mail.mockReset();
+  mail.mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("POST /api/intake/v1/cases", () => {
+  const ref = `MDL-${run}-NEW`;
+  const input = aCase(ref);
+  let number = "";
+
+  it("creates the ticket, first message, link and event, and mails the sender and the owner", async () => {
+    const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(input)));
+    expect(res.status).toBe(201);
+    const text = await res.text();
+    const body = JSON.parse(text);
+    expect(Object.keys(body)).toEqual(["number"]);
+    expect(body.number).toMatch(/^SOP-\d{6}$/);
+    for (const value of [input.name, input.email, input.subject, input.message, ref]) {
+      expect(text).not.toContain(value);
+    }
+    number = body.number;
+
+    const [ticket] = await ticketsOf(ref);
+    expect(ticket.number).toBe(number);
+    const { data: messages } = await db.from("messages").select("author, body, internal").eq("ticket_id", ticket.id);
+    expect(messages).toEqual([{ author: "requester", body: input.message, internal: false }]);
+    const { data: links } = await db.from("case_links").select("token_hash").eq("ticket_id", ticket.id);
+    expect(links).toHaveLength(1);
+    expect(await countWhere("ticket_events", "ticket_id", ticket.id)).toBe(1);
+
+    expect(mail).toHaveBeenCalledTimes(2);
+    const toSender = mail.mock.calls.find(([to]) => to === input.email);
+    const toOwner = mail.mock.calls.find(([to]) => to === process.env.OWNER_NOTIFY_EMAIL);
+    expect(toSender).toBeDefined();
+    expect(toOwner).toBeDefined();
+
+    const [, senderSubject, senderText] = toSender!;
+    const link = senderText.match(/(\S+\/c\/SOP-\d{6}#k=([A-Za-z0-9_-]{43}))/);
+    expect(link?.[1].startsWith(`${process.env.APP_URL}/c/${number}#k=`)).toBe(true);
+    expect(hashToken(link![2])).toBe(links![0].token_hash);
+    expect(senderSubject + senderText).not.toContain(input.message);
+
+    const [, ownerSubject, ownerText] = toOwner!;
+    expect(ownerSubject + ownerText).toContain(number);
+    expect(ownerSubject + ownerText).toContain("reclutamiento");
+    for (const value of [input.name, input.email, input.message, input.subject, ref]) {
+      expect(ownerSubject + ownerText).not.toContain(value);
+    }
+  });
+
+  it("Review Focus 1: the same request_id again returns 200, the same number and sends no mail", async () => {
+    const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(input)));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ number });
+    expect(mail).not.toHaveBeenCalled();
+    expect(await ticketsOf(ref)).toHaveLength(1);
+  });
+
+  it("Review Focus 5: when mail fails the ticket is still created (201) and notify_failed_at is set", async () => {
+    mail.mockRejectedValue(new Error(`SMTP down for ana.${run}@example.org`));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failRef = `MDL-${run}-SMTP`;
+    const failing = aCase(failRef);
+
+    const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(failing)));
+    expect(res.status).toBe(201);
+    const { number: failedNumber } = await res.json();
+
+    const [ticket] = await ticketsOf(failRef);
+    expect(ticket.number).toBe(failedNumber);
+    expect(ticket.notify_failed_at).not.toBeNull();
+
+    // Logs name only the ticket number and source.
+    const lines = logged.mock.calls.map((args) => args.map(String).join(" "));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      expect(line).toContain(failedNumber);
+      for (const value of [failing.name, failing.email, failing.message, failing.subject, failRef, "SMTP down"]) {
+        expect(line).not.toContain(value);
+      }
+    }
+  });
+
+  it("Review Focus 4: an over-limit message gets 422 and creates no ticket", async () => {
+    const longRef = `MDL-${run}-LONG`;
+    const long = aCase(longRef, { message: "a".repeat(5001) });
+    const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(long)));
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ error: "invalid", fields: ["message"] });
+    expect(await ticketsOf(longRef)).toHaveLength(0);
+    expect(mail).not.toHaveBeenCalled();
+  });
+
+  it("refuses a bad signature with 401 and creates nothing", async () => {
+    const badRef = `MDL-${run}-SIG`;
+    const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(aCase(badRef)), "wrong-secret"));
+    expect(res.status).toBe(401);
+    expect(await ticketsOf(badRef)).toHaveLength(0);
+  });
+
+  it("refuses a body that is not JSON with 422", async () => {
+    const res = await postCase(signed("/api/intake/v1/cases", "not json"));
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ error: "invalid", fields: [] });
+  });
+
+  it("refuses a 6th case in an hour for the same sender_ref with 429", async () => {
+    const busyRef = `MDL-${run}-BUSY`;
+    for (let i = 0; i < 5; i++) {
+      const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(aCase(busyRef))));
+      expect(res.status).toBe(201);
+    }
+    const sixth = await postCase(signed("/api/intake/v1/cases", JSON.stringify(aCase(busyRef))));
+    expect(sixth.status).toBe(429);
+    expect(await sixth.json()).toEqual({ error: "rate_limited" });
+    expect(await ticketsOf(busyRef)).toHaveLength(5);
+  });
+});
+
+describe("POST /api/intake/v1/erase", () => {
+  const eraseRef = `MDL-${run}-ERASE`;
+  const keepRef = `MDL-${run}-KEEP`;
+
+  it("deletes the sender's tickets with their rows, and a repeat deletes nothing else", async () => {
+    for (const ref of [eraseRef, keepRef]) {
+      const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(aCase(ref))));
+      expect(res.status).toBe(201);
+    }
+    const [erased] = await ticketsOf(eraseRef);
+
+    const erase = { request_id: randomUUID(), sender_kind: "candidate", sender_ref: eraseRef };
+    eraseRequestIds.push(erase.request_id);
+    const first = await postErase(signed("/api/intake/v1/erase", JSON.stringify(erase)));
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({ deleted: 1 });
+
+    expect(await ticketsOf(eraseRef)).toHaveLength(0);
+    for (const table of ["messages", "case_links", "ticket_events"]) {
+      expect(await countWhere(table, "ticket_id", erased.id)).toBe(0);
+    }
+    expect(await ticketsOf(keepRef)).toHaveLength(1);
+
+    // The audit keeps only the source, the time and the count.
+    const { data: events } = await db
+      .from("ticket_events")
+      .select("id, actor, detail")
+      .is("ticket_id", null)
+      .eq("kind", "erase")
+      .order("created_at", { ascending: false })
+      .limit(1);
+    eraseEventIds.push(...(events ?? []).map((event) => event.id as string));
+    expect(events?.map(({ actor, detail }) => ({ actor, detail }))).toEqual([
+      { actor: "reclutamiento", detail: { deleted: 1 } },
+    ]);
+
+    // A new case from the same sender after the erasure is not touched by a retry.
+    const later = await postCase(signed("/api/intake/v1/cases", JSON.stringify(aCase(eraseRef))));
+    expect(later.status).toBe(201);
+
+    const again = await postErase(signed("/api/intake/v1/erase", JSON.stringify(erase)));
+    expect(again.status).toBe(200);
+    expect(await again.json()).toEqual({ deleted: 1 });
+    expect(await ticketsOf(eraseRef)).toHaveLength(1);
+    expect(await ticketsOf(keepRef)).toHaveLength(1);
+  });
+
+  it("refuses an invalid erase request with 422", async () => {
+    const res = await postErase(signed("/api/intake/v1/erase", JSON.stringify({ sender_kind: "candidate" })));
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ error: "invalid", fields: ["request_id", "sender_ref"] });
+  });
+
+  it("refuses an unsigned erase request with 401", async () => {
+    const body = JSON.stringify({ request_id: randomUUID(), sender_kind: "candidate", sender_ref: keepRef });
+    const res = await postErase(signed("/api/intake/v1/erase", body, "wrong-secret"));
+    expect(res.status).toBe(401);
+    expect(await ticketsOf(keepRef)).toHaveLength(1);
+  });
+});

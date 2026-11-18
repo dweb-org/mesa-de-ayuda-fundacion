@@ -5,7 +5,8 @@
   ],
   "scenario": "erase deletes a sender's tickets and is idempotent",
   "steps": [
-    "Run tests/integration/intake.test.ts"
+    "Start local Supabase: npx supabase@3.1.0 start",
+    "Run npm run test:integration (tests/integration/intake.test.ts)"
   ],
   "expected_result": "erase deletes a sender's tickets and is idempotent",
   "priority": "P1",
