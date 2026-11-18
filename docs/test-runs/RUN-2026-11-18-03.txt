@@ -1,0 +1,30 @@
+run_id: RUN-2026-11-18-03
+tasks: TASK-002, TASK-003, TASK-004, TASK-005, TASK-006
+approval: APR-001
+session: final fix wave (implementer; not a K082 verifier)
+purpose: final fix wave: pgTAP database tests (supabase test db)
+command: npx supabase@3.1.0 test db
+cwd: repository root (branch feat/help-desk-app)
+head_commit: 2b6a845
+code_state: committed tree at 2b6a845; 0 other uncommitted paths (docs/test-runs and an unrelated plan file excluded)
+environment: local, Linux WSL2, node v24.22.3; local Supabase stack (Docker, supabase CLI 3.1.0); mail and Turnstile stubbed in tests; no cloud project
+started_at: 2026-11-18T23:11:00Z
+ended_at: 2026-11-18T23:11:05Z
+exit_code: 0
+summary: pgTAP files 9, tests 92, Result: PASS
+----- output (verbatim; home directory written as ~, ANSI colours removed) -----
+Target: local stack (127.0.0.1:54322)
+~/code/fundacion/mesa-de-ayuda/supabase/tests/default_privileges.test.sql .. ok
+~/code/fundacion/mesa-de-ayuda/supabase/tests/intake_erased.test.sql ....... ok
+~/code/fundacion/mesa-de-ayuda/supabase/tests/intake_notify_mark.test.sql .. ok
+~/code/fundacion/mesa-de-ayuda/supabase/tests/intake_rpc.test.sql .......... ok
+~/code/fundacion/mesa-de-ayuda/supabase/tests/numbering.test.sql ........... ok
+~/code/fundacion/mesa-de-ayuda/supabase/tests/rate_limit.test.sql .......... ok
+~/code/fundacion/mesa-de-ayuda/supabase/tests/requester_reply.test.sql ..... ok
+~/code/fundacion/mesa-de-ayuda/supabase/tests/rls.test.sql ................. ok
+~/code/fundacion/mesa-de-ayuda/supabase/tests/staff_rpc.test.sql ........... ok
+All tests successful.
+Files=9, Tests=92,  1 wallclock secs ( 0.06 usr  0.04 sys +  0.11 cusr  0.09 csys =  0.30 CPU)
+Result: PASS
+A new version of Supabase CLI is available: v3.2.0 (currently installed v3.1.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli

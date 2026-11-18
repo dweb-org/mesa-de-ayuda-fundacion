@@ -1,0 +1,102 @@
+run_id: RUN-2026-11-18-02
+tasks: TASK-003, TASK-004, TASK-005, TASK-006
+approval: APR-001
+session: final fix wave (implementer; not a K082 verifier)
+purpose: final fix wave: integration tests against local Supabase
+command: npm run test:integration -- --reporter=verbose
+cwd: repository root (branch feat/help-desk-app)
+head_commit: 2b6a845
+code_state: committed tree at 2b6a845; 0 other uncommitted paths (docs/test-runs and an unrelated plan file excluded)
+environment: local, Linux WSL2, node v24.22.3; local Supabase stack (Docker, supabase CLI 3.1.0); mail and Turnstile stubbed in tests; no cloud project
+started_at: 2026-11-18T23:10:40Z
+ended_at: 2026-11-18T23:10:59Z
+exit_code: 0
+summary: integration test files 5 passed, tests 62 passed, 0 failed
+----- output (verbatim; home directory written as ~, ANSI colours removed) -----
+
+> mesa-de-ayuda@0.1.0 test:integration
+> vitest run --config vitest.integration.config.ts --reporter=verbose
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.integration.config.ts:4:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.1 ~/code/fundacion/mesa-de-ayuda
+
+ ✓ tests/integration/intake.test.ts > POST /api/intake/v1/cases > creates the ticket, first message, link and event, and mails the sender and the owner after responding 149ms
+ ✓ tests/integration/intake.test.ts > POST /api/intake/v1/cases > Review Focus 1: the same request_id again returns 200, the same number and sends no mail 35ms
+ ✓ tests/integration/intake.test.ts > POST /api/intake/v1/cases > Review Focus 5: when mail fails the ticket is still created (201) and notify_failed_at is set 50ms
+ ✓ tests/integration/intake.test.ts > POST /api/intake/v1/cases > Review Focus 5: a sender mail that never resolves leaves notify_failed_at set; the response never waits for it 252ms
+ ✓ tests/integration/intake.test.ts > POST /api/intake/v1/cases > an owner notice failure neither sets nor clears the sender flag 81ms
+ ✓ tests/integration/intake.test.ts > POST /api/intake/v1/cases > Review Focus 4: an over-limit message gets 422 and creates no ticket 50ms
+ ✓ tests/integration/intake.test.ts > POST /api/intake/v1/cases > refuses a bad signature with 401 and creates nothing 20ms
+ ✓ tests/integration/intake.test.ts > POST /api/intake/v1/cases > refuses a body that is not JSON with 422 15ms
+ ✓ tests/integration/intake.test.ts > POST /api/intake/v1/cases > Review Focus 1 at the limit: a repeat of the 5th case still gets 200 and no mail; a 6th new case gets 429 402ms
+ ✓ tests/integration/intake.test.ts > POST /api/intake/v1/cases > refuses a 6th case in an hour for the same sender_ref with 429 291ms
+ ✓ tests/integration/intake.test.ts > POST /api/intake/v1/erase > deletes the sender's tickets with their rows, and a repeat deletes nothing else 331ms
+ ✓ tests/integration/intake.test.ts > POST /api/intake/v1/erase > a repeat of a case whose ticket was erased gets 410, creates nothing and sends no mail 148ms
+ ✓ tests/integration/intake.test.ts > POST /api/intake/v1/erase > refuses an invalid erase request with 422 17ms
+ ✓ tests/integration/intake.test.ts > POST /api/intake/v1/erase > refuses an unsigned erase request with 401 12ms
+ ✓ tests/integration/case-access.test.ts > reading a case > the right token reads the case: first name, subject, status, non-internal messages only 125ms
+ ✓ tests/integration/case-access.test.ts > reading a case > a revoked token, another ticket's token and malformed input get exactly the unknown number's 404 237ms
+ ✓ tests/integration/case-access.test.ts > reading a case > the 61st read of a link in an hour gets 429 1403ms
+ ✓ tests/integration/case-access.test.ts > reading a case > the rate-limit keys hold the link id, never the raw token 96ms
+ ✓ tests/integration/case-access.test.ts > replying > a reply on resolved reopens the case as waiting_on_staff 118ms
+ ✓ tests/integration/case-access.test.ts > replying > a reply on closed is refused (409) and stores nothing 74ms
+ ✓ tests/integration/case-access.test.ts > replying > markup is stored and returned verbatim 87ms
+ ✓ tests/integration/case-access.test.ts > replying > emoji and exactly 5000 characters are accepted; empty, whitespace-only and 5001 get 422 and store nothing 98ms
+ ✓ tests/integration/case-access.test.ts > replying > the 11th reply of a link in an hour gets 429 339ms
+stderr | tests/integration/case-access.test.ts > replying > a failed owner notice does not undo the reply
+case: owner notice not sent for SOP-000031 (voluntariado)
+
+ ✓ tests/integration/case-access.test.ts > replying > every reply notifies the owner with the number and source only, never the text 81ms
+ ✓ tests/integration/case-access.test.ts > replying > a failed owner notice does not undo the reply 65ms
+ ✓ tests/integration/case-access.test.ts > Turnstile on the reply route > is verified first with TURNSTILE_SECRET; a failed check refuses the reply before any lookup 44ms
+ ✓ tests/integration/case-access.test.ts > Turnstile on the reply route > refuses when the token is missing, without calling Cloudflare 37ms
+stderr | tests/integration/case-access.test.ts > Turnstile on the reply route > refuses when TURNSTILE_SECRET is not set
+turnstile: TURNSTILE_SECRET is not set; replies are refused
+
+ ✓ tests/integration/case-access.test.ts > Turnstile on the reply route > refuses when TURNSTILE_SECRET is not set 35ms
+ ✓ tests/integration/staff-actions.test.ts > authorization > a non-staff session gets an error from every action and changes nothing 174ms
+ ✓ tests/integration/staff-actions.test.ts > authorization > no session gets an error from every action and changes nothing 46ms
+ ✓ tests/integration/staff-actions.test.ts > authorization > a non-staff session reads no tickets through RLS 32ms
+ ✓ tests/integration/staff-actions.test.ts > staffReply > an internal note sends no mail, changes nothing else and is stored as internal 105ms
+ ✓ tests/integration/staff-actions.test.ts > staffReply > a reply mails a new link without the answer text; the earlier link keeps working (owner decision) 128ms
+ ✓ tests/integration/staff-actions.test.ts > staffReply > a whitespace-only reply or note is refused before writing; other text is stored verbatim 94ms
+ ✓ tests/integration/staff-actions.test.ts > staffReply > a bad APP_URL after the reply is stored answers ok with mailed false, so the reply is not sent twice 96ms
+ ✓ tests/integration/staff-actions.test.ts > staffReply > a reply sets the status the owner chose 68ms
+ ✓ tests/integration/staff-actions.test.ts > staffReply > a reply whose mail fails is still saved and marks the ticket 'correo no enviado' 69ms
+ ✓ tests/integration/staff-actions.test.ts > staffReply > rejects an empty or over-long body before writing 62ms
+ ✓ tests/integration/staff-actions.test.ts > staffReply > accepts a body of exactly 5000 characters 50ms
+ ✓ tests/integration/staff-actions.test.ts > staffReply > reports an unknown or malformed number as not found / invalid 32ms
+ ✓ tests/integration/staff-actions.test.ts > setStatus > resolves and closes with timestamps, and rejects an unknown status 140ms
+ ✓ tests/integration/staff-actions.test.ts > reissueLink > revokes every earlier link, mails a new working link and clears notify_failed_at 163ms
+ ✓ tests/integration/staff-actions.test.ts > reissueLink > sets notify_failed_at when the new link's mail fails (starting unmarked) 59ms
+ ✓ tests/integration/staff-actions.test.ts > 'correo no enviado' is set with the new link, before any email is tried > a reply: the mark is already set while the email is being sent, and cleared once it is sent 75ms
+ ✓ tests/integration/staff-actions.test.ts > 'correo no enviado' is set with the new link, before any email is tried > a reply: an email that never answers within the budget leaves the mark set (starting unmarked) 256ms
+ ✓ tests/integration/staff-actions.test.ts > 'correo no enviado' is set with the new link, before any email is tried > a reissue: the mark is already set while the email is being sent, and cleared once it is sent 76ms
+ ✓ tests/integration/staff-actions.test.ts > 'correo no enviado' is set with the new link, before any email is tried > a reissue: an email that never answers within the budget leaves the mark set (starting unmarked) 261ms
+ ✓ tests/integration/staff-actions.test.ts > 'correo no enviado' and concurrent emails > an earlier email sent after a newer link was issued does not clear the mark the newer one set 127ms
+ ✓ tests/integration/staff-actions.test.ts > deleteTicket > leaves no rows for that ticket 142ms
+ ✓ tests/integration/login.test.ts > staff login limits > are 5 per 15 minutes per email and 20 per 15 minutes per IP 4ms
+ ✓ tests/integration/login.test.ts > staff login limits > the right password signs in 311ms
+ ✓ tests/integration/login.test.ts > staff login limits > after 5 attempts for one email, the 6th is refused before Supabase sees it, with the generic message 739ms
+ ✓ tests/integration/login.test.ts > staff login limits > after 20 attempts from one IP, the 21st is refused for any email; another IP is not affected 508ms
+ ✓ tests/integration/login.test.ts > staff login limits > a malformed email is refused with the same message and counts nothing 2ms
+ ✓ tests/integration/housekeeping.test.ts > auto-close > closes exactly the tickets past each timer 266ms
+ ✓ tests/integration/housekeeping.test.ts > auto-close > a second run right after the first changes nothing 140ms
+ ✓ tests/integration/housekeeping.test.ts > auto-close > two runs at once close and delete each ticket only once 197ms
+ ✓ tests/integration/housekeeping.test.ts > retention > deletes 12 months after closed_at and 12 months after last_activity_at 172ms
+ ✓ tests/integration/housekeeping.test.ts > retention > deletes a waiting ticket idle over a year instead of closing it 89ms
+ ✓ tests/integration/housekeeping.test.ts > rate limit pruning and the summary event > prunes windows that started more than a day ago and records one summary 113ms
+ ✓ tests/integration/housekeeping.test.ts > GET /api/cron/daily > 401 without or with a wrong bearer, and without CRON_SECRET 58ms
+ ✓ tests/integration/housekeeping.test.ts > GET /api/cron/daily > 200 with the right bearer: counts only, no-store 112ms
+
+ Test Files  5 passed (5)
+      Tests  62 passed (62)
+   Start at  18:10:44
+   Duration  13.14s (tests 87%, import 11%, transform 2%)
+
+    Isolate  5 workers spawned · ~177ms startup each (spawn + environment, per file)
+             at least ~708ms faster with isolate: false — reuses workers across files instead of one per file
+

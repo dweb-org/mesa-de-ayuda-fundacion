@@ -1,0 +1,26 @@
+{
+  "id": "TC-016",
+  "requirement_ids": [
+    "REQ-003"
+  ],
+  "scenario": "staff login is refused with the generic message, before Supabase sees the password, after 5 attempts per email hash or 20 per IP in 15 minutes; keys hold hashes only",
+  "steps": [
+    "Start local Supabase: npx supabase@3.1.0 start",
+    "Run npm run test:integration (tests/integration/login.test.ts)"
+  ],
+  "expected_result": "staff login is refused with the generic message, before Supabase sees the password, after 5 attempts per email hash or 20 per IP in 15 minutes; keys hold hashes only",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "security",
+  "result": "PASSED",
+  "run_id": "RUN-2026-11-18-02",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-02.txt",
+      "environment": "local",
+      "description": "npm run test:integration against local Supabase: exit 0, 62 passed"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "id": "DEP-class-variance-authority",
+  "package": "class-variance-authority",
+  "ecosystem": "npm",
+  "manifest": "package.json",
+  "version": "0.7.1",
+  "dependency_type": "runtime",
+  "need": "Variant helper (cva) used by the shadcn/ui components shadcn@4.23.0 generates, for example src/components/ui/button.tsx and badge.tsx. Licence policy (SEC-SUPPLY-010): Apache-2.0 is on the allow list; no review needed.",
+  "alternatives": [
+    "Hand-written conditional classes in each component: diverges from what `shadcn add` generates",
+    "tailwind-variants: another dependency with the same role, not what shadcn emits"
+  ],
+  "licence": "Apache-2.0",
+  "maintenance": {
+    "last_release": "2024-11-26",
+    "maintainers": 1,
+    "note": "Repository https://github.com/joe-bell/cva.git; this version released 2024-11-26; declared as ^0.7.1 in package.json (lockfile pins 0.7.1). Added by the scaffold (create-next-app 16.4.6 / shadcn 4.23.0), recorded in the final fix wave."
+  },
+  "vulnerabilities": {
+    "checked_at": "2026-11-18",
+    "tool": "npm audit",
+    "known": [],
+    "note": "npm audit (2026-11-18) reports no advisory for this package; the only advisories in the tree are GHSA-g3hv-75wg-m249 (moderate, minimatch via shadcn > ts-morph > @ts-morph/common, dev-time CLI only)."
+  },
+  "recorded_at": "2026-11-18",
+  "recorded_by": "Claude (agent)",
+  "task_ids": [
+    "TASK-001"
+  ]
+}

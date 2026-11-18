@@ -1,0 +1,30 @@
+{
+  "id": "DEP-tailwindcss-turbopack",
+  "package": "@tailwindcss/turbopack",
+  "ecosystem": "npm",
+  "manifest": "package.json",
+  "version": "4.3.3",
+  "dependency_type": "development",
+  "need": "Tailwind CSS v4 loader for Turbopack, configured in next.config.ts turbopack.rules for *.css; compiles src/app/globals.css at build time. Licence policy (SEC-SUPPLY-010): MIT is on the allow list; no review needed.",
+  "alternatives": [
+    "@tailwindcss/postcss (the default create-next-app setup): works, but this project builds with Turbopack's own CSS rule",
+    "No Tailwind: the shadcn/ui components are written in Tailwind classes"
+  ],
+  "licence": "MIT",
+  "maintenance": {
+    "last_release": "2026-11-18",
+    "maintainers": 3,
+    "note": "Repository https://github.com/tailwindlabs/tailwindcss.git; this version released 2026-07-31; declared as 4.3.3 in package.json (lockfile pins 4.3.3). Added by the scaffold (create-next-app 16.4.6 / shadcn 4.23.0), recorded in the final fix wave."
+  },
+  "vulnerabilities": {
+    "checked_at": "2026-11-18",
+    "tool": "npm audit",
+    "known": [],
+    "note": "npm audit (2026-11-18) reports no advisory for this package; the only advisories in the tree are GHSA-g3hv-75wg-m249 (moderate, minimatch via shadcn > ts-morph > @ts-morph/common, dev-time CLI only)."
+  },
+  "recorded_at": "2026-11-18",
+  "recorded_by": "Claude (agent)",
+  "task_ids": [
+    "TASK-001"
+  ]
+}

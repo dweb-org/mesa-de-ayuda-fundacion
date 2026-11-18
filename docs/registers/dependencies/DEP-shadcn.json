@@ -1,0 +1,32 @@
+{
+  "id": "DEP-shadcn",
+  "package": "shadcn",
+  "ecosystem": "npm",
+  "manifest": "package.json",
+  "version": "4.23.0",
+  "dependency_type": "development",
+  "need": "The shadcn/ui CLI (pinned 4.23.0 by ruling) that generated src/components/ui and whose tailwind.css is imported by globals.css at build time. Moved to devDependencies by the owner's verdict (D-67 pilot). Licence policy (SEC-SUPPLY-010): MIT is on the allow list; no review needed.",
+  "alternatives": [
+    "Copying the components by hand: loses the tested generator and its updates",
+    "Another component kit: the owner chose shadcn/ui (spec §5.1)"
+  ],
+  "licence": "MIT",
+  "maintenance": {
+    "last_release": "2026-10-27",
+    "maintainers": 2,
+    "note": "Repository https://github.com/shadcn-ui/ui.git; this version released 2026-10-27; declared as ^4.23.0 in package.json (lockfile pins 4.23.0). Added by the scaffold (create-next-app 16.4.6 / shadcn 4.23.0), recorded in the final fix wave."
+  },
+  "vulnerabilities": {
+    "checked_at": "2026-11-18",
+    "tool": "npm audit",
+    "known": [
+      "GHSA-g3hv-75wg-m249 (moderate, transitive minimatch)"
+    ],
+    "note": "npm audit (2026-11-18): moderate GHSA-g3hv-75wg-m249 through shadcn > ts-morph > @ts-morph/common > minimatch; dev-time CLI only, not in the app; the fix needs a breaking shadcn downgrade (deferred minor in the ledger)."
+  },
+  "recorded_at": "2026-11-18",
+  "recorded_by": "Claude (agent)",
+  "task_ids": [
+    "TASK-001"
+  ]
+}

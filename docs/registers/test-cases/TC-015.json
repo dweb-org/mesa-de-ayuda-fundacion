@@ -1,0 +1,25 @@
+{
+  "id": "TC-015",
+  "requirement_ids": [
+    "REQ-002"
+  ],
+  "scenario": "objects created later in public are not granted to anon or authenticated, new functions are not executable by PUBLIC, and ticket_seq is service-role only",
+  "steps": [
+    "Run supabase/tests/default_privileges.test.sql (npx supabase@3.1.0 test db)"
+  ],
+  "expected_result": "objects created later in public are not granted to anon or authenticated, new functions are not executable by PUBLIC, and ticket_seq is service-role only",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "security",
+  "result": "PASSED",
+  "run_id": "RUN-2026-11-18-03",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-03.txt",
+      "environment": "local",
+      "description": "npx supabase@3.1.0 test db: Result PASS, 92 tests"
+    }
+  ]
+}

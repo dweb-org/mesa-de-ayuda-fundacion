@@ -6,14 +6,20 @@
   "priority": "P2",
   "complexity": "MEDIUM",
   "effort": "M",
-  "work_status": "IN_REVIEW",
+  "work_status": "IMPLEMENTED_UNVERIFIED",
   "proposed_solution": "Supabase migration with enums, tables, RLS, numbering and rate limits; pgTAP tests",
   "acceptance_criteria": [
     "supabase test db passes",
     "RLS probes fail when RLS is disabled"
   ],
   "affected_files": [
-    "supabase/migrations/20261118000001_init.sql"
+    "supabase/config.toml",
+    "supabase/migrations/20261118000001_init.sql",
+    "supabase/migrations/20261118000010_default_privileges.sql",
+    "supabase/tests/rls.test.sql",
+    "supabase/tests/rate_limit.test.sql",
+    "supabase/tests/numbering.test.sql",
+    "supabase/tests/default_privileges.test.sql"
   ],
   "approval_id": "APR-001",
   "requirement_ids": [
@@ -25,6 +31,37 @@
   "tests": [
     "supabase/tests/rls.test.sql",
     "supabase/tests/rate_limit.test.sql",
-    "supabase/tests/numbering.test.sql"
-  ]
+    "supabase/tests/numbering.test.sql",
+    "supabase/tests/default_privileges.test.sql"
+  ],
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-03.txt",
+      "environment": "local",
+      "description": "npx supabase@3.1.0 test db: 92 tests, Result PASS"
+    },
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-04.txt",
+      "environment": "local",
+      "description": "npx supabase@3.1.0 db advisors --type security (local): No issues found"
+    },
+    {
+      "kind": "commit",
+      "ref": "e806b47, 8735cf2; 56c686a",
+      "environment": "source",
+      "description": "commits on branch feat/help-desk-app"
+    }
+  ],
+  "authors": [
+    "Claude implementer subagent (plan Task 2)",
+    "Claude final-fix-wave subagent"
+  ],
+  "reviewers": [
+    "Claude reviewer subagent (plan Task 2)",
+    "Claude whole-branch reviewer subagent"
+  ],
+  "review_outcome": "APPROVE",
+  "description": "Final fix wave (2026-11-18, commits 56c686a..2b6a845) on top of the task commits; reviewed per task in the SDD ledger, whole-branch review \"yes with fixes\" answered by the fix wave. Verification by a non-author K082 session is a separate, pending step."
 }

@@ -1,0 +1,96 @@
+run_id: RUN-2026-11-18-01
+tasks: TASK-001..TASK-006
+approval: APR-001
+session: final fix wave (implementer; not a K082 verifier)
+purpose: final fix wave: lint, typecheck, unit tests, build, service-key check
+command: npm run check
+cwd: repository root (branch feat/help-desk-app)
+head_commit: 2b6a845
+code_state: committed tree at 2b6a845; 0 other uncommitted paths (docs/test-runs and an unrelated plan file excluded)
+environment: local, Linux WSL2, node v24.22.3; local Supabase stack (Docker, supabase CLI 3.1.0); mail and Turnstile stubbed in tests; no cloud project
+started_at: 2026-11-18T23:10:09Z
+ended_at: 2026-11-18T23:10:35Z
+exit_code: 0
+summary: lint pass; typecheck pass; unit test files 17 passed, tests 97 passed; next build ok; check:keys no service key in .next/static
+----- output (verbatim; home directory written as ~, ANSI colours removed) -----
+
+> mesa-de-ayuda@0.1.0 check
+> npm run lint && npm run typecheck && npm test && npm run build && npm run check:keys
+
+
+> mesa-de-ayuda@0.1.0 lint
+> eslint
+
+
+> mesa-de-ayuda@0.1.0 typecheck
+> next typegen && tsc --noEmit
+
+Generating route types...
+✓ Types generated successfully
+
+> mesa-de-ayuda@0.1.0 test
+> vitest run
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.1 ~/code/fundacion/mesa-de-ayuda
+
+
+ Test Files  17 passed (17)
+      Tests  97 passed (97)
+   Start at  18:10:27
+   Duration  1.08s (import 55%, tests 28%, transform 13%, worker 4%)
+
+    Isolate  17 workers spawned · ~195ms startup each (spawn + environment, per file)
+             at least ~278ms faster with isolate: false — reuses workers across files instead of one per file
+
+
+> mesa-de-ayuda@0.1.0 build
+> next build
+
+▲ Next.js 16.4.6 (Turbopack)
+✓ Running next.config.ts took 53ms
+- Cache Components enabled
+- Partial Prefetching enabled
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 823ms
+  Running TypeScript ...
+  Finished TypeScript in 2.5s ...
+  Collecting page data using 7 workers ...
+  Generating static pages using 7 workers (0/13) ...
+  Generating static pages using 7 workers (3/13) 
+  Generating static pages using 7 workers (6/13) 
+  Generating static pages using 7 workers (9/13) 
+✓ Generating static pages using 7 workers (13/13) in 635ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ƒ /api/case
+├ ƒ /api/case/reply
+├ ƒ /api/cron/daily
+├ ƒ /api/intake/v1/cases
+├ ƒ /api/intake/v1/erase
+├   /c/[number]
+│ └ ◐ /c/[number]
+├ ◐ /inbox
+├ ○ /login
+└   /tickets/[number]
+  └ ◐ /tickets/[number]
+
+
+ƒ Proxy (Middleware)
+
+○  (Static)             prerendered as static content
+◐  (Partial Prerender)  prerendered as static HTML with dynamic server-streamed content
+ƒ  (Dynamic)            server-rendered on demand
+
+
+> mesa-de-ayuda@0.1.0 check:keys
+> node scripts/check-service-key.mjs
+
+check:keys: no service key in .next/static.

@@ -12,5 +12,14 @@
   "type": "POSITIVE",
   "automation": "AUTOMATED",
   "level": "database",
-  "result": "NOT_RUN"
+  "result": "PASSED",
+  "run_id": "RUN-2026-11-18-03",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-03.txt",
+      "environment": "local",
+      "description": "npx supabase@3.1.0 test db: Result PASS, 92 tests"
+    }
+  ]
 }

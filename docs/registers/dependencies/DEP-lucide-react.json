@@ -1,0 +1,30 @@
+{
+  "id": "DEP-lucide-react",
+  "package": "lucide-react",
+  "ecosystem": "npm",
+  "manifest": "package.json",
+  "version": "1.75.0",
+  "dependency_type": "runtime",
+  "need": "Icon components used by the shadcn/ui components and the staff shell (for example select chevrons, theme toggle). Licence policy (SEC-SUPPLY-010): ISC is on the allow list; no review needed.",
+  "alternatives": [
+    "Inline SVG per icon: more code to own",
+    "Another icon set: shadcn's components import lucide-react by default"
+  ],
+  "licence": "ISC",
+  "maintenance": {
+    "last_release": "2026-11-18",
+    "maintainers": 1,
+    "note": "Repository https://github.com/lucide-icons/lucide.git; this version released 2026-11-18; declared as ^1.75.0 in package.json (lockfile pins 1.75.0). Added by the scaffold (create-next-app 16.4.6 / shadcn 4.23.0), recorded in the final fix wave."
+  },
+  "vulnerabilities": {
+    "checked_at": "2026-11-18",
+    "tool": "npm audit",
+    "known": [],
+    "note": "npm audit (2026-11-18) reports no advisory for this package; the only advisories in the tree are GHSA-g3hv-75wg-m249 (moderate, minimatch via shadcn > ts-morph > @ts-morph/common, dev-time CLI only)."
+  },
+  "recorded_at": "2026-11-18",
+  "recorded_by": "Claude (agent)",
+  "task_ids": [
+    "TASK-001"
+  ]
+}

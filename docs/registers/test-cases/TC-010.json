@@ -3,14 +3,23 @@
   "requirement_ids": [
     "REQ-003"
   ],
-  "scenario": "non-staff sessions are refused; internal notes send no mail; reissue revokes the old link",
+  "scenario": "non-staff sessions are refused; internal notes send no mail; a reply issues a new link and earlier links keep working; reissue revokes every earlier link so only the newest opens the case; an earlier email does not clear the mark a newer link set",
   "steps": [
     "Run tests/integration/staff-actions.test.ts"
   ],
-  "expected_result": "non-staff sessions are refused; internal notes send no mail; reissue revokes the old link",
+  "expected_result": "non-staff sessions are refused; internal notes send no mail; a reply issues a new link and earlier links keep working; reissue revokes every earlier link so only the newest opens the case; an earlier email does not clear the mark a newer link set",
   "priority": "P1",
   "type": "NEGATIVE",
   "automation": "AUTOMATED",
   "level": "authorization",
-  "result": "NOT_RUN"
+  "result": "PASSED",
+  "run_id": "RUN-2026-11-18-02",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-02.txt",
+      "environment": "local",
+      "description": "npm run test:integration against local Supabase: exit 0, 62 passed"
+    }
+  ]
 }

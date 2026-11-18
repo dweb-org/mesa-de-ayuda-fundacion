@@ -1,0 +1,29 @@
+{
+  "id": "DEP-eslint-config-next",
+  "package": "eslint-config-next",
+  "ecosystem": "npm",
+  "manifest": "package.json",
+  "version": "16.4.6",
+  "dependency_type": "development",
+  "need": "Next.js's ESLint rules (core web vitals, React hooks), pinned to the Next.js version. Licence policy (SEC-SUPPLY-010): MIT is on the allow list; no review needed.",
+  "alternatives": [
+    "Hand-picked plugin set: more configuration to own, no benefit"
+  ],
+  "licence": "MIT",
+  "maintenance": {
+    "last_release": "2026-11-17",
+    "maintainers": 3,
+    "note": "Repository https://github.com/vercel/next.js.git; this version released 2026-11-09; declared as 16.4.6 in package.json (lockfile pins 16.4.6). Added by the scaffold (create-next-app 16.4.6 / shadcn 4.23.0), recorded in the final fix wave."
+  },
+  "vulnerabilities": {
+    "checked_at": "2026-11-18",
+    "tool": "npm audit",
+    "known": [],
+    "note": "npm audit (2026-11-18) reports no advisory for this package; the only advisories in the tree are GHSA-g3hv-75wg-m249 (moderate, minimatch via shadcn > ts-morph > @ts-morph/common, dev-time CLI only)."
+  },
+  "recorded_at": "2026-11-18",
+  "recorded_by": "Claude (agent)",
+  "task_ids": [
+    "TASK-001"
+  ]
+}

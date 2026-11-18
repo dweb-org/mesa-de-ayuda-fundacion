@@ -12,5 +12,20 @@
   "type": "POSITIVE",
   "automation": "AUTOMATED",
   "level": "security",
-  "result": "NOT_RUN"
+  "result": "PASSED",
+  "run_id": "RUN-2026-11-18-01",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-01.txt",
+      "environment": "local",
+      "description": "npm run check (lint, typecheck, Vitest unit suite, build, check:keys): exit 0"
+    },
+    {
+      "kind": "command_output",
+      "ref": "docs/test-runs/RUN-2026-11-18-05.txt",
+      "environment": "local",
+      "description": "next start + curl -I: /c/SOP-000001 sends no-referrer, no-store, noindex, CSP and HSTS"
+    }
+  ]
 }

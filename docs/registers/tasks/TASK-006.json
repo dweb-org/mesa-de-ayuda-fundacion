@@ -6,7 +6,7 @@
   "priority": "P2",
   "complexity": "MEDIUM",
   "effort": "S",
-  "work_status": "NOT_STARTED",
+  "work_status": "IMPLEMENTED_UNVERIFIED",
   "proposed_solution": "Housekeeping run behind a bearer secret on a daily Vercel cron",
   "acceptance_criteria": [
     "Exact closed and deleted counts at each timer boundary",
@@ -15,6 +15,7 @@
   "affected_files": [
     "src/server/housekeeping.ts",
     "src/app/api/cron/daily/route.ts",
+    "supabase/migrations/20261118000009_housekeeping.sql",
     "vercel.json"
   ],
   "approval_id": "APR-001",
@@ -25,6 +26,37 @@
     "TASK-004"
   ],
   "tests": [
-    "tests/integration/housekeeping.test.ts"
-  ]
+    "tests/integration/housekeeping.test.ts",
+    "tests/unit/route-error-logs.test.ts"
+  ],
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-02.txt",
+      "environment": "local",
+      "description": "npm run test:integration: 62 passed; exit 0"
+    },
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-01.txt",
+      "environment": "local",
+      "description": "npm run check: lint, typecheck, unit tests (97 passed), build, check:keys; exit 0"
+    },
+    {
+      "kind": "commit",
+      "ref": "78ad5e9; a74f717",
+      "environment": "source",
+      "description": "commits on branch feat/help-desk-app"
+    }
+  ],
+  "authors": [
+    "Claude implementer subagent (plan Task 6)",
+    "Claude final-fix-wave subagent"
+  ],
+  "reviewers": [
+    "Claude reviewer subagent (plan Task 6)",
+    "Claude whole-branch reviewer subagent"
+  ],
+  "review_outcome": "APPROVE",
+  "description": "Final fix wave (2026-11-18, commits 56c686a..2b6a845) on top of the task commits; reviewed per task in the SDD ledger, whole-branch review \"yes with fixes\" answered by the fix wave. Verification by a non-author K082 session is a separate, pending step."
 }

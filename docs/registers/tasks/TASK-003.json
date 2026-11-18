@@ -6,15 +6,32 @@
   "priority": "P2",
   "complexity": "HIGH",
   "effort": "M",
-  "work_status": "NOT_STARTED",
+  "work_status": "IMPLEMENTED_UNVERIFIED",
   "proposed_solution": "Signed intake and erase endpoints with idempotency, limits and mail",
   "acceptance_criteria": [
     "Signing test vector matches",
     "Repeat request returns the same ticket without a second email"
   ],
   "affected_files": [
-    "src/server/",
-    "src/app/api/intake/v1/"
+    "src/server/signing.ts",
+    "src/server/intake-schema.ts",
+    "src/server/intake-http.ts",
+    "src/server/supabase-admin.ts",
+    "src/server/tickets.ts",
+    "src/server/tokens.ts",
+    "src/server/mail.ts",
+    "src/server/mail-templates.ts",
+    "src/server/mail-budget.ts",
+    "src/server/env.ts",
+    "src/server/log-codes.ts",
+    "src/app/api/intake/v1/cases/route.ts",
+    "src/app/api/intake/v1/erase/route.ts",
+    "supabase/migrations/20261118000002_intake_rpc.sql",
+    "supabase/migrations/20261118000003_intake_survives_erase.sql",
+    "supabase/migrations/20261118000004_intake_mark_unnotified.sql",
+    "supabase/migrations/20261118000011_links_stay_valid.sql",
+    "docs/design/api-contract.md",
+    "vitest.integration.config.ts"
   ],
   "approval_id": "APR-001",
   "requirement_ids": [
@@ -28,6 +45,49 @@
     "tests/unit/signing.test.ts",
     "tests/unit/tokens.test.ts",
     "tests/unit/intake-schema.test.ts",
-    "tests/integration/intake.test.ts"
-  ]
+    "tests/unit/mail.test.ts",
+    "tests/unit/mail-templates.test.ts",
+    "tests/unit/env.test.ts",
+    "tests/unit/route-error-logs.test.ts",
+    "tests/integration/intake.test.ts",
+    "supabase/tests/intake_rpc.test.sql",
+    "supabase/tests/intake_erased.test.sql",
+    "supabase/tests/intake_notify_mark.test.sql"
+  ],
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-01.txt",
+      "environment": "local",
+      "description": "npm run check: lint, typecheck, unit tests (97 passed), build, check:keys; exit 0"
+    },
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-02.txt",
+      "environment": "local",
+      "description": "npm run test:integration: 62 passed; exit 0"
+    },
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-03.txt",
+      "environment": "local",
+      "description": "npx supabase@3.1.0 test db: 92 tests, Result PASS"
+    },
+    {
+      "kind": "commit",
+      "ref": "ab24a39, cf7477c, d9303b8; 8a67dbc, a74f717, 2b6a845",
+      "environment": "source",
+      "description": "commits on branch feat/help-desk-app"
+    }
+  ],
+  "authors": [
+    "Claude implementer subagent (plan Task 3)",
+    "Claude final-fix-wave subagent"
+  ],
+  "reviewers": [
+    "Claude reviewer subagent (plan Task 3)",
+    "Claude whole-branch reviewer subagent"
+  ],
+  "review_outcome": "APPROVE",
+  "description": "Final fix wave (2026-11-18, commits 56c686a..2b6a845) on top of the task commits; reviewed per task in the SDD ledger, whole-branch review \"yes with fixes\" answered by the fix wave. Verification by a non-author K082 session is a separate, pending step."
 }

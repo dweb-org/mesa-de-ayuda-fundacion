@@ -7,6 +7,7 @@
   "work_status": "NOT_STARTED",
   "test_case_ids": [
     "TC-011",
-    "TC-012"
+    "TC-012",
+    "TC-017"
   ]
 }

@@ -1,0 +1,58 @@
+run_id: RUN-2026-11-18-05
+tasks: TASK-004, TASK-005
+approval: APR-001
+session: final fix wave (implementer; not a K082 verifier)
+purpose: final fix wave: production build served by next start; response headers of /login and /c/SOP-000001 (HSTS, CSP, no X-Powered-By)
+command: a throwaway script in the session scratchpad that ran, with NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321 and the local stack's anon key exported: `npx next build`; `npx next start -p 3100 &`; `curl -sI http://127.0.0.1:3100/login` and `curl -sI http://127.0.0.1:3100/c/SOP-000001`, each piped through `grep -v -i '^set-cookie\|^date:\|^etag'`; then stopped the server
+cwd: repository root (branch feat/help-desk-app)
+head_commit: 2b6a845
+code_state: committed tree at 2b6a845; 0 other uncommitted paths (docs/test-runs and an unrelated plan file excluded)
+environment: local, Linux WSL2, node v24.22.3; local Supabase stack (Docker, supabase CLI 3.1.0); mail and Turnstile stubbed in tests; no cloud project
+started_at: 2026-11-18T23:11:29Z
+ended_at: 2026-11-18T23:11:38Z
+exit_code: 0
+summary: /login and /c/SOP-000001: 200; Content-Security-Policy and Strict-Transport-Security present on both; no X-Powered-By; /c/ adds Referrer-Policy no-referrer, Cache-Control no-store, X-Robots-Tag noindex
+----- output (verbatim; home directory written as ~, ANSI colours removed) -----
+next build: ok
+$ curl -sI http://127.0.0.1:3100/login
+HTTP/1.1 200 OK
+Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' http://127.0.0.1:54321; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+X-Content-Type-Options: nosniff
+Referrer-Policy: strict-origin-when-cross-origin
+X-Frame-Options: DENY
+Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
+Vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding
+x-nextjs-cache: HIT
+x-nextjs-prerender: 1
+x-nextjs-prerender: 1
+link: </_next/static/media/07c7676b89ed2778-s.p.2bn3s6zvc0dyp.woff2>; rel=preload; as="font"; crossorigin=""; type="font/woff2"
+x-nextjs-stale-time: 300
+Cache-Control: s-maxage=31536000
+Content-Type: text/html; charset=utf-8
+Content-Length: 16668
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+$ curl -sI http://127.0.0.1:3100/c/SOP-000001
+HTTP/1.1 200 OK
+Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' http://127.0.0.1:54321; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+X-Frame-Options: DENY
+Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
+Cache-Control: no-store
+X-Robots-Tag: noindex
+Vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding
+x-nextjs-cache: HIT
+x-nextjs-prerender: 1
+x-nextjs-prerender: 1
+link: </_next/static/media/07c7676b89ed2778-s.p.2bn3s6zvc0dyp.woff2>; rel=preload; as="font"; crossorigin=""; type="font/woff2"
+x-nextjs-stale-time: 300
+Content-Type: text/html; charset=utf-8
+Content-Length: 4127
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+next start: stopped

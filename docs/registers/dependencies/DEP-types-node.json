@@ -1,0 +1,29 @@
+{
+  "id": "DEP-types-node",
+  "package": "@types/node",
+  "ecosystem": "npm",
+  "manifest": "package.json",
+  "version": "24.19.2",
+  "dependency_type": "development",
+  "need": "TypeScript types for Node.js APIs used in src/server (node:crypto) and scripts; needed by `tsc --noEmit` (npm run typecheck). Licence policy (SEC-SUPPLY-010): MIT is on the allow list; no review needed.",
+  "alternatives": [
+    "No types: strict TypeScript would fail on node: imports"
+  ],
+  "licence": "MIT",
+  "maintenance": {
+    "last_release": "2026-10-28",
+    "maintainers": 1,
+    "note": "Repository https://github.com/DefinitelyTyped/DefinitelyTyped.git; this version released 2026-10-09; declared as ^24.19.2 in package.json (lockfile pins 24.19.2). Added by the scaffold (create-next-app 16.4.6 / shadcn 4.23.0), recorded in the final fix wave."
+  },
+  "vulnerabilities": {
+    "checked_at": "2026-11-18",
+    "tool": "npm audit",
+    "known": [],
+    "note": "npm audit (2026-11-18) reports no advisory for this package; the only advisories in the tree are GHSA-g3hv-75wg-m249 (moderate, minimatch via shadcn > ts-morph > @ts-morph/common, dev-time CLI only)."
+  },
+  "recorded_at": "2026-11-18",
+  "recorded_by": "Claude (agent)",
+  "task_ids": [
+    "TASK-001"
+  ]
+}

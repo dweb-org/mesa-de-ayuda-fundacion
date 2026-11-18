@@ -1,0 +1,30 @@
+{
+  "id": "DEP-eslint",
+  "package": "eslint",
+  "ecosystem": "npm",
+  "manifest": "package.json",
+  "version": "9.39.5",
+  "dependency_type": "development",
+  "need": "Linter run by `npm run lint` (eslint.config.mjs), including react/no-danger and the restricted-import rule for src/server. Licence policy (SEC-SUPPLY-010): MIT is on the allow list; no review needed.",
+  "alternatives": [
+    "Biome: not compatible with eslint-config-next's rules",
+    "No linter: loses the no-danger and server-import rules the standard relies on"
+  ],
+  "licence": "MIT",
+  "maintenance": {
+    "last_release": "2026-11-16",
+    "maintainers": 2,
+    "note": "Repository https://github.com/eslint/eslint.git; this version released 2026-07-10; declared as ^9 in package.json (lockfile pins 9.39.5). Added by the scaffold (create-next-app 16.4.6 / shadcn 4.23.0), recorded in the final fix wave."
+  },
+  "vulnerabilities": {
+    "checked_at": "2026-11-18",
+    "tool": "npm audit",
+    "known": [],
+    "note": "npm audit (2026-11-18) reports no advisory for this package; the only advisories in the tree are GHSA-g3hv-75wg-m249 (moderate, minimatch via shadcn > ts-morph > @ts-morph/common, dev-time CLI only)."
+  },
+  "recorded_at": "2026-11-18",
+  "recorded_by": "Claude (agent)",
+  "task_ids": [
+    "TASK-001"
+  ]
+}

@@ -23,5 +23,6 @@
   ],
   "tests": [
     "scripts/smoke.mjs"
-  ]
+  ],
+  "description": "Hosted settings to apply (final fix wave, 2026-11-18): Supabase Auth minimum password length 12 (local supabase/config.toml already 12), sign-up off, leaked-password protection at the paid plan; NEXT_PUBLIC_TURNSTILE_SITE_KEY at build; build without --omit=dev (shadcn/tailwind.css). Whether production deploys need a separate gate is decided here."
 }

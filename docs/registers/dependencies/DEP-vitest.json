@@ -1,0 +1,30 @@
+{
+  "id": "DEP-vitest",
+  "package": "vitest",
+  "ecosystem": "npm",
+  "manifest": "package.json",
+  "version": "5.1.1",
+  "dependency_type": "development",
+  "need": "Test runner for unit (vitest.config.ts) and integration (vitest.integration.config.ts) tests. Licence policy (SEC-SUPPLY-010): MIT is on the allow list; no review needed.",
+  "alternatives": [
+    "Jest: slower TypeScript/ESM setup, no benefit here",
+    "node:test: no module mocking of the kind the integration tests use (vi.mock)"
+  ],
+  "licence": "MIT",
+  "maintenance": {
+    "last_release": "2026-11-18",
+    "maintainers": 5,
+    "note": "Repository https://github.com/vitest-dev/vitest.git; this version released 2026-11-18; declared as 5.1.1 in package.json (lockfile pins 5.1.1). Added by the scaffold (create-next-app 16.4.6 / shadcn 4.23.0), recorded in the final fix wave."
+  },
+  "vulnerabilities": {
+    "checked_at": "2026-11-18",
+    "tool": "npm audit",
+    "known": [],
+    "note": "npm audit (2026-11-18) reports no advisory for this package; the only advisories in the tree are GHSA-g3hv-75wg-m249 (moderate, minimatch via shadcn > ts-morph > @ts-morph/common, dev-time CLI only)."
+  },
+  "recorded_at": "2026-11-18",
+  "recorded_by": "Claude (agent)",
+  "task_ids": [
+    "TASK-001"
+  ]
+}

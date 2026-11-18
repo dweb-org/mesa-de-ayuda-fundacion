@@ -13,5 +13,14 @@
   "type": "EDGE_CASE",
   "automation": "AUTOMATED",
   "level": "integration",
-  "result": "NOT_RUN"
+  "result": "PASSED",
+  "run_id": "RUN-2026-11-18-02",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-02.txt",
+      "environment": "local",
+      "description": "npm run test:integration against local Supabase: exit 0, 62 passed"
+    }
+  ]
 }
