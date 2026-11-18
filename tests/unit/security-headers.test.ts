@@ -25,8 +25,8 @@ describe("security headers (SEC-NEXT-007)", () => {
     expect(h["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
     expect(h["X-Frame-Options"]).toBe("DENY");
     expect(h["Permissions-Policy"]).toContain("camera=()");
-    // The project sets HSTS itself (threat model §4; ADR-0001 consequences).
-    expect(h["Strict-Transport-Security"]).toBe("max-age=63072000; includeSubDomains; preload");
+    // The project sets HSTS itself, without preload: the help desk subdomain only (threat model §4; ADR-0001 consequences).
+    expect(h["Strict-Transport-Security"]).toBe("max-age=63072000; includeSubDomains");
     expect(h["Content-Security-Policy-Report-Only"]).toBeUndefined();
     const csp = directives(h["Content-Security-Policy"]);
     expect(csp["default-src"]).toEqual(["'self'"]);
