@@ -35,6 +35,12 @@ function contentSecurityPolicy(): string {
     .join("; ");
 }
 
+const CASE_PAGE_HEADERS = [
+  { key: "Referrer-Policy", value: "no-referrer" },
+  { key: "Cache-Control", value: "no-store" },
+  { key: "X-Robots-Tag", value: "noindex" },
+];
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
@@ -50,6 +56,10 @@ const nextConfig: NextConfig = {
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
         ],
       },
+      // The sender's case page and its routes (spec §5.6). Listed after the
+      // global rule: for the same key the last matching rule wins, so the
+      // case page's no-referrer replaces the global Referrer-Policy.
+      ...["/c/:path*", "/api/case/:path*"].map((source) => ({ source, headers: CASE_PAGE_HEADERS })),
     ];
   },
   turbopack: {

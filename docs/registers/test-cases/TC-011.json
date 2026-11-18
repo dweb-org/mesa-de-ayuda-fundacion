@@ -5,7 +5,8 @@
   ],
   "scenario": "wrong, revoked or swapped tokens get the same 404; reply on closed gets 409; markup stored verbatim",
   "steps": [
-    "Run tests/integration/case-access.test.ts"
+    "Run tests/integration/case-access.test.ts",
+    "Run supabase/tests/requester_reply.test.sql (npx supabase@3.1.0 test db)"
   ],
   "expected_result": "wrong, revoked or swapped tokens get the same 404; reply on closed gets 409; markup stored verbatim",
   "priority": "P1",

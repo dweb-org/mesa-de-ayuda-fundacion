@@ -45,3 +45,9 @@ export function signingSecret(source: keyof typeof SECRET_NAMES): string | null 
 export function mailSendBudgetMs(): number {
   return z.coerce.number().int().positive().default(20_000).parse(process.env.MAIL_SEND_BUDGET_MS || undefined);
 }
+
+/** The Turnstile secret, or null when it is not configured (every check then fails). */
+export function turnstileSecret(): string | null {
+  const value = process.env.TURNSTILE_SECRET;
+  return value ? value : null;
+}

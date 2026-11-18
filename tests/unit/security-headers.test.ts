@@ -5,8 +5,9 @@ async function headersFor(env: Record<string, string>) {
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
   const config = (await import("../../next.config")).default;
   const rules = await config.headers!();
-  expect(rules).toHaveLength(1);
+  // The global rule comes first; the case page's rules follow it (case-headers.test.ts).
   expect(rules[0].source).toBe("/:path*");
+  expect(rules.slice(1).map((r) => r.source)).toEqual(["/c/:path*", "/api/case/:path*"]);
   return Object.fromEntries(rules[0].headers.map((h) => [h.key, h.value]));
 }
 

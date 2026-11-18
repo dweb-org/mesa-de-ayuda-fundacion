@@ -1,0 +1,149 @@
+import "server-only";
+// The sender's access to one case through its link token (spec §5.6). The
+// token comes from the page's URL fragment in a POST body; only its SHA-256 is
+// compared. Neither the token nor its hash is logged or used in a rate-limit
+// key (the link id is). Logs name only the ticket number and source (rule 7).
+//
+// Every invalid case (unknown number, revoked token, another ticket's token,
+// malformed input) takes the same path: hash, one lookup by hash and number,
+// no row. Callers answer all of them with the same 404.
+import { mailSendBudgetMs, ownerNotifyAddress } from "./env";
+import { sendMail } from "./mail";
+import { withinBudget } from "./mail-budget";
+import { ownerNotifyEmail } from "./mail-templates";
+import type { Source } from "./signing";
+import { statusAfterRequesterReply, type TicketStatus } from "./status";
+import { getSupabaseAdmin } from "./supabase-admin";
+import { hitRateLimit } from "./tickets";
+import { hashToken } from "./tokens";
+
+export const CASE_LIMITS = {
+  read: { limit: 60, windowSeconds: 3600 },
+  reply: { limit: 10, windowSeconds: 3600 },
+} as const;
+
+export { REQUESTER_REPLY_MAX as REPLY_MAX } from "@/lib/ticket-labels";
+
+/** The case read was over the per-link limit. */
+export class CaseRateLimitedError extends Error {
+  constructor() {
+    super("rate_limited");
+  }
+}
+
+export type CaseMessage = { author: "staff" | "requester"; body: string; created_at: string };
+export type CaseView = { subject: string; status: TicketStatus; firstName: string; messages: CaseMessage[] };
+export type ReplyResult = "ok" | "refused" | "not_found" | "rate_limited";
+
+type ActiveLink = {
+  linkId: string;
+  ticketId: string;
+  status: TicketStatus;
+  subject: string;
+  contactName: string;
+};
+
+// Inputs longer than these cannot be a ticket number or a token; they are
+// looked up as the empty string, so they take the same path as any other miss.
+const MAX_NUMBER = 32;
+const MAX_TOKEN = 256;
+
+const asInput = (value: unknown, max: number): string =>
+  typeof value === "string" && value.length <= max ? value : "";
+
+/** The active link for this number and token, or null. Always hashes and looks up. */
+async function findActiveLink(number: unknown, token: unknown): Promise<ActiveLink | null> {
+  const hash = hashToken(asInput(token, MAX_TOKEN));
+  const { data, error } = await getSupabaseAdmin()
+    .from("case_links")
+    .select("id, ticket_id, tickets!inner(number, status, subject, contact_name)")
+    .eq("token_hash", hash)
+    .is("revoked_at", null)
+    .eq("tickets.number", asInput(number, MAX_NUMBER))
+    .maybeSingle();
+  if (error) throw new Error(`case link lookup failed: ${error.code}`);
+  if (!data) return null;
+  const ticket = data.tickets as unknown as { status: TicketStatus; subject: string; contact_name: string };
+  return {
+    linkId: data.id as string,
+    ticketId: data.ticket_id as string,
+    status: ticket.status,
+    subject: ticket.subject,
+    contactName: ticket.contact_name,
+  };
+}
+
+/** The first word of the contact name; the page never shows more of it. */
+export function firstNameOf(contactName: string): string {
+  return contactName.trim().split(/\s+/)[0] ?? "";
+}
+
+/**
+ * The case for a valid, active link: subject, status, the sender's first name
+ * and the non-internal messages, oldest first. Null for any invalid link.
+ * Throws CaseRateLimitedError past the per-link read limit.
+ */
+export async function getCase(number: unknown, token: unknown): Promise<CaseView | null> {
+  const link = await findActiveLink(number, token);
+  if (!link) return null;
+  const { read } = CASE_LIMITS;
+  if (!(await hitRateLimit(`case:read:${link.linkId}`, read.limit, read.windowSeconds))) {
+    throw new CaseRateLimitedError();
+  }
+  const { data, error } = await getSupabaseAdmin()
+    .from("messages")
+    .select("author, body, created_at")
+    .eq("ticket_id", link.ticketId)
+    .eq("internal", false)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
+  if (error) throw new Error(`case messages lookup failed: ${error.code}`);
+  return {
+    subject: link.subject,
+    status: link.status,
+    firstName: firstNameOf(link.contactName),
+    messages: (data ?? []).map((m) => ({
+      author: m.author as CaseMessage["author"],
+      body: m.body as string,
+      created_at: m.created_at as string,
+    })),
+  };
+}
+
+/**
+ * A sender's reply. The caller has already checked Turnstile and the body
+ * (1–5000 characters). Order: link (not_found), per-link limit (rate_limited),
+ * status rule (refused for closed), then one transaction that stores the
+ * message, applies the status and audits it. The owner is notified after
+ * commit with the number and source only; a failed notice never undoes the reply.
+ */
+export async function requesterReply(number: unknown, token: unknown, body: string): Promise<ReplyResult> {
+  const link = await findActiveLink(number, token);
+  if (!link) return "not_found";
+  const { reply } = CASE_LIMITS;
+  if (!(await hitRateLimit(`case:reply:${link.linkId}`, reply.limit, reply.windowSeconds))) {
+    return "rate_limited";
+  }
+  const next = statusAfterRequesterReply(link.status);
+  if (next === "refused") return "refused";
+
+  const { data, error } = await getSupabaseAdmin().rpc("requester_reply", {
+    p_link_id: link.linkId,
+    p_body: body,
+    p_status: next,
+  });
+  if (error) throw new Error(`requester_reply failed: ${error.code}`);
+  if (data === null) return "not_found";
+  const result = data as { result: "closed" } | { result: "ok"; number: string; source: Source };
+  if (result.result === "closed") return "refused";
+
+  try {
+    await withinBudget(mailSendBudgetMs(), async () => {
+      const mail = ownerNotifyEmail(result.number, result.source, "respuesta");
+      await sendMail(ownerNotifyAddress(), mail.subject, mail.text);
+    });
+  } catch {
+    console.error(`case: owner notice not sent for ${result.number} (${result.source})`);
+  }
+  return "ok";
+}

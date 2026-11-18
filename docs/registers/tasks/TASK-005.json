@@ -14,8 +14,17 @@
   ],
   "affected_files": [
     "src/server/case-access.ts",
+    "src/server/case-http.ts",
+    "src/server/turnstile.ts",
+    "src/server/env.ts",
     "src/app/api/case/",
-    "src/app/c/"
+    "src/app/c/",
+    "src/lib/ticket-labels.ts",
+    "src/components/status-badge.tsx",
+    "next.config.ts",
+    "supabase/migrations/20261118000008_requester_reply.sql",
+    "package.json (shadcn to devDependencies)",
+    "package-lock.json"
   ],
   "approval_id": "APR-001",
   "requirement_ids": [
@@ -26,6 +35,9 @@
   ],
   "tests": [
     "tests/integration/case-access.test.ts",
-    "tests/unit/case-headers.test.ts"
+    "tests/unit/case-headers.test.ts",
+    "tests/unit/turnstile.test.ts",
+    "tests/unit/security-headers.test.ts",
+    "supabase/tests/requester_reply.test.sql"
   ]
 }

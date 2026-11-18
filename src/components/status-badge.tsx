@@ -12,12 +12,13 @@ const STYLE: Record<TicketStatus, { icon: string; className: string }> = {
   closed: { icon: "■", className: "bg-status-closed-bg text-status-closed" },
 };
 
-export function StatusBadge({ status }: { status: TicketStatus }) {
+/** label replaces the staff wording, for example with the sender's plain words. */
+export function StatusBadge({ status, label }: { status: TicketStatus; label?: string }) {
   const { icon, className } = STYLE[status];
   return (
     <Badge className={cn("h-auto min-h-5", className)}>
       <span aria-hidden="true">{icon}</span>
-      {STATUS_LABELS[status]}
+      {label ?? STATUS_LABELS[status]}
     </Badge>
   );
 }

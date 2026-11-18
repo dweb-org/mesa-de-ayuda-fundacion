@@ -37,3 +37,20 @@ export const CATEGORY_LABELS: Record<string, string> = {
 
 export const TICKET_NUMBER = /^SOP-\d{6}$/;
 export const STAFF_BODY_MAX = 5000;
+
+/** Status in plain words for the sender's case page (interface spec, screen 4). */
+export const REQUESTER_STATUS: Record<TicketStatus, { label: string; detail: string }> = {
+  new: { label: "Recibido", detail: "Recibimos tu caso. Te escribiremos cuando haya una respuesta." },
+  waiting_on_staff: { label: "En revisión", detail: "Estamos revisando tu caso y te avisaremos pronto." },
+  waiting_on_requester: {
+    label: "Te respondimos",
+    detail: "Lee la respuesta. Si necesitas algo más, escríbenos abajo.",
+  },
+  resolved: {
+    label: "Resuelto",
+    detail: "Dimos tu caso por resuelto. Si aún necesitas ayuda, responde y lo revisaremos de nuevo.",
+  },
+  closed: { label: "Cerrado", detail: "Este caso está cerrado." },
+};
+
+export const REQUESTER_REPLY_MAX = 5000;
