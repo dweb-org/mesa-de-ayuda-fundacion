@@ -43,15 +43,13 @@ export async function hitRateLimit(key: string, limit: number, windowSeconds: nu
   return data === true;
 }
 
-/** True when the current window is below the limit, so one more hit would be allowed. Counts nothing. */
-export async function peekRateLimit(key: string, limit: number, windowSeconds: number): Promise<boolean> {
-  const { data, error } = await getSupabaseAdmin().rpc("peek_rate_limit", {
+/** Gives back one hit of the current window (never below zero): a reserved slot that turned out not to be needed. */
+export async function refundRateLimit(key: string, windowSeconds: number): Promise<void> {
+  const { error } = await getSupabaseAdmin().rpc("refund_rate_limit", {
     p_key: key,
-    p_limit: limit,
     p_window_seconds: windowSeconds,
   });
-  if (error) throw new Error(`peek_rate_limit failed: ${error.code}`);
-  return data === true;
+  if (error) throw new Error(`refund_rate_limit failed: ${error.code}`);
 }
 
 /** Rate-limit key for one sender. The reference is hashed so it is not kept after erasure. */

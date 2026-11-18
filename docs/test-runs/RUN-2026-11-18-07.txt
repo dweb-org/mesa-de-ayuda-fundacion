@@ -1,0 +1,16 @@
+run_id: RUN-2026-11-18-07
+tasks: TASK-004, TASK-005
+approval: APR-001
+session: owner follow-up review fixes (implementer; not a K082 verifier)
+purpose: login limits reserved atomically before sign-in and refunded after a staff success (refund_rate_limit, peek_rate_limit dropped); parallel-attempt tests; non-staff sign-out with local scope
+command: `npm run check`; `npm run test:integration`; `npx supabase@3.1.0 test db`
+cwd: repository root (branch feat/help-desk-app)
+head_commit: 3790d30
+code_state: 3790d30 plus the uncommitted review fixes later committed in this round
+environment: local, Linux WSL2; local Supabase stack (Docker, supabase CLI 3.1.0); mail and Turnstile stubbed in tests; no cloud project
+exit_code: 0
+summary: all three suites passed
+----- output (verbatim excerpts) -----
+npm run check:  Test Files 18 passed (18); Tests 103 passed (103);
+npm run test:integration:  Test Files 5 passed (5); Tests 70 passed (70);
+npx supabase@3.1.0 test db: Files=10, Tests=101,  1 wallclock secs (;Result: PASS;

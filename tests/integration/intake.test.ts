@@ -92,12 +92,13 @@ const eraseRequestIds: string[] = [];
 
 afterAll(async () => {
   // Leave the local database as found: the pgTAP tests count rows and restart the sequence.
-  const results = await Promise.all([
-    db.from("tickets").delete().like("sender_ref", `MDL-${run}-%`),
-    db.from("ticket_events").delete().in("id", eraseEventIds),
-    db.from("intake_requests").delete().in("request_id", [...eraseRequestIds, ...caseRequestIds]),
-    db.from("rate_limits").delete().neq("key", ""),
-  ]);
+  // One after the other: run in parallel, the tickets and intake_requests deletes can deadlock.
+  const results = [
+    await db.from("tickets").delete().like("sender_ref", `MDL-${run}-%`),
+    await db.from("ticket_events").delete().in("id", eraseEventIds),
+    await db.from("intake_requests").delete().in("request_id", [...eraseRequestIds, ...caseRequestIds]),
+    await db.from("rate_limits").delete().neq("key", ""),
+  ];
   for (const { error } of results) if (error) throw error;
 });
 

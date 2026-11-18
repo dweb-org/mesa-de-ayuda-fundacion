@@ -9,6 +9,7 @@ import { z } from "zod";
 /** Operations whose failures src/server reports as `<operation> failed: <code>`. */
 const OPERATIONS = new Set([
   "hit_rate_limit",
+  "refund_rate_limit",
   "intake_requests lookup",
   "tickets lookup",
   "create_ticket_from_intake",

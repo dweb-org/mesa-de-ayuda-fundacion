@@ -144,6 +144,7 @@ describe("safeErrorCode", () => {
     expect(safeErrorCode(new Error("hit_rate_limit failed: 42501"))).toBe("hit_rate_limit:42501");
     expect(safeErrorCode(new Error("hit_rate_limit failed: ana@example.org"))).toBe("hit_rate_limit:unknown");
     expect(safeErrorCode(new Error("hit_rate_limit failed: undefined"))).toBe("hit_rate_limit:unknown");
+    expect(safeErrorCode(new Error("refund_rate_limit failed: 42501"))).toBe("refund_rate_limit:42501");
     expect(safeErrorCode(new Error("something else failed: 42501"))).toBe("unexpected");
     expect(safeErrorCode({ code: "not a code" })).toBe("unexpected");
     expect(safeErrorCode("ana@example.org")).toBe("unexpected");

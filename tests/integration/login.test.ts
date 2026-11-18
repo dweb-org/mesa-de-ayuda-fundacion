@@ -9,9 +9,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 const ctx = vi.hoisted(() => ({
   headers: new Headers(),
+  /** Headers handed to the next calls of headers(), one each (parallel attempts from different IPs). */
+  queue: [] as Headers[],
   sessions: [] as unknown[],
 }));
-vi.mock("next/headers", () => ({ headers: async () => ctx.headers }));
+vi.mock("next/headers", () => ({ headers: async () => ctx.queue.shift() ?? ctx.headers }));
 vi.mock("next/navigation", () => ({
   redirect: (to: string) => {
     throw new Error(`redirect:${to}`);
@@ -65,14 +67,27 @@ function reachedAuth(): boolean {
   return last !== undefined && vi.mocked(last.auth.signInWithPassword).mock.calls.length > 0;
 }
 
-async function staffUser(label: string) {
+/** Parallel attempts; `ips` gives each its own client IP. Returns each result and how many reached Supabase Auth. */
+async function parallel(email: string, password: string, ips: string[]) {
+  ctx.sessions.length = 0;
+  ctx.queue = ips.map((ip) => new Headers({ "x-forwarded-for": ip }));
+  const results = await Promise.all(
+    ips.map((_, i) => signIn({ error: null, email: "" }, form(email, password)).catch((e: Error) => e.message)),
+  );
+  const reached = (ctx.sessions as SupabaseClient[]).filter((c) => vi.mocked(c.auth.signInWithPassword).mock.calls.length > 0).length;
+  return { results, reached };
+}
+
+async function staffUser(label: string, staff = true) {
   const email = `${label}.${run}@example.org`;
   const password = randomBytes(18).toString("base64url");
   const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true });
   if (error) throw error;
   userIds.push(data.user.id);
-  const { error: staffError } = await db.from("staff").insert({ user_id: data.user.id });
-  if (staffError) throw staffError;
+  if (staff) {
+    const { error: staffError } = await db.from("staff").insert({ user_id: data.user.id });
+    if (staffError) throw staffError;
+  }
   return { email, password };
 }
 
@@ -143,15 +158,15 @@ describe("staff login limits", () => {
     }
   });
 
-  it("a successful sign-in never counts towards the email+IP or email limits", async () => {
+  it("a successful sign-in never counts towards the email+IP or email limits (its reserved slot is refunded)", async () => {
     fromIp("203.0.113.40");
     const user = await staffUser("success");
-    for (let i = 0; i < 7; i += 1) expect(await attempt(user.email, user.password)).toBe("redirect:/inbox");
+    for (let i = 0; i < 3; i += 1) expect(await attempt(user.email, user.password)).toBe("redirect:/inbox");
     const keys = loginLimitKeys(user.email, "203.0.113.40");
     expect(await bucketCount(keys.emailIp)).toBe(0);
     expect(await bucketCount(keys.email)).toBe(0);
     // Only the per-IP counter saw them.
-    expect(await bucketCount(keys.ip)).toBe(7);
+    expect(await bucketCount(keys.ip)).toBe(3);
     // A wrong password afterwards still reaches Supabase and counts once.
     expect(await attempt(user.email, "contraseña-equivocada")).toEqual({ error: GENERIC, email: user.email });
     expect(reachedAuth()).toBe(true);
@@ -172,6 +187,54 @@ describe("staff login limits", () => {
       expect(await attempt(user.email, user.password)).toEqual({ error: GENERIC, email: user.email });
       expect(reachedAuth()).toBe(false);
     }
+  });
+
+  it("parallel attempts from one IP: no more than 5 reach Supabase for that email+IP, the rest are refused", async () => {
+    const user = await staffUser("burst");
+    const ip = "198.51.100.60";
+    const keys = loginLimitKeys(user.email, ip);
+    // 2 earlier failures, so 3 slots are left; 10 attempts race for them.
+    for (let i = 0; i < 2; i += 1) await hitRateLimit(keys.emailIp, 1000, LOGIN_LIMITS.perEmailIp.windowSeconds);
+    const { results, reached } = await parallel(user.email, "contraseña-equivocada", Array(10).fill(ip));
+    expect(reached).toBe(3);
+    expect(results).toHaveLength(10);
+    for (const r of results) expect(r).toEqual({ error: GENERIC, email: user.email });
+  });
+
+  it("a success does not reduce headroom: 4 failures, a success, then exactly 1 more failure is tried", async () => {
+    const user = await staffUser("refund");
+    const ip = "198.51.100.70";
+    const keys = loginLimitKeys(user.email, ip);
+    for (let i = 0; i < 3; i += 1) await hitRateLimit(keys.emailIp, 1000, LOGIN_LIMITS.perEmailIp.windowSeconds);
+    fromIp(ip);
+    expect(await attempt(user.email, "contraseña-equivocada")).toEqual({ error: GENERIC, email: user.email }); // 4th
+    expect(await attempt(user.email, user.password)).toBe("redirect:/inbox"); // reserved 5th, refunded
+    expect(await bucketCount(keys.emailIp)).toBe(4);
+    expect(await attempt(user.email, "contraseña-equivocada")).toEqual({ error: GENERIC, email: user.email }); // 5th
+    expect(reachedAuth()).toBe(true);
+    expect(await attempt(user.email, user.password)).toEqual({ error: GENERIC, email: user.email });
+    expect(reachedAuth()).toBe(false);
+  });
+
+  it("the per-email cap of 60 holds across several IPs in parallel", async () => {
+    const user = await staffUser("capburst");
+    const keys = loginLimitKeys(user.email, "198.51.100.80");
+    for (let i = 0; i < 57; i += 1) await hitRateLimit(keys.email, 1000, LOGIN_LIMITS.perEmail.windowSeconds);
+    const ips = Array.from({ length: 8 }, (_, i) => `198.51.100.${81 + i}`);
+    const { reached } = await parallel(user.email, "contraseña-equivocada", ips);
+    expect(reached).toBe(3);
+  });
+
+  it("a valid user outside staff gets the generic message, keeps no session, and counts as one failure", async () => {
+    fromIp("203.0.113.60");
+    const user = await staffUser("nostaff", false);
+    expect(await attempt(user.email, user.password)).toEqual({ error: GENERIC, email: user.email });
+    expect(reachedAuth()).toBe(true);
+    const client = ctx.sessions.at(-1) as SupabaseClient;
+    expect((await client.auth.getSession()).data.session).toBeNull();
+    const keys = loginLimitKeys(user.email, "203.0.113.60");
+    expect(await bucketCount(keys.emailIp)).toBe(1);
+    expect(await bucketCount(keys.email)).toBe(1);
   });
 
   it("after 20 attempts from one IP, the 21st is refused for any email; another IP is not affected", async () => {
