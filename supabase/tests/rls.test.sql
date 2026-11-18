@@ -1,0 +1,59 @@
+begin;
+select plan(15);
+
+insert into auth.users (id, instance_id, aud, role, email)
+values
+  ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'staff@example.com'),
+  ('00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'otra@example.com');
+insert into public.staff (user_id) values ('00000000-0000-0000-0000-0000000000a1');
+
+insert into public.tickets (id, number, source, sender_kind, sender_ref, contact_name, contact_email, category, subject)
+values ('00000000-0000-0000-0000-0000000000b1', 'SOP-900001', 'reclutamiento', 'candidate', 'MDL-PRUEBA1', 'Persona Prueba', 'prueba@example.com', 'otro', 'Asunto de prueba');
+insert into public.messages (ticket_id, author, body)
+values ('00000000-0000-0000-0000-0000000000b1', 'requester', 'Mensaje de prueba');
+insert into public.case_links (ticket_id, token_hash)
+values ('00000000-0000-0000-0000-0000000000b1', repeat('a', 64));
+insert into public.ticket_events (ticket_id, actor, kind, detail)
+values ('00000000-0000-0000-0000-0000000000b1', 'system', 'created', '{}');
+insert into public.intake_requests (source, request_id, kind, ticket_id, result)
+values ('reclutamiento', '00000000-0000-0000-0000-0000000000c1', 'case', '00000000-0000-0000-0000-0000000000b1', '{}');
+insert into public.rate_limits (key, window_start, count) values ('k', now(), 1);
+
+-- anon reads nothing: every table refuses it outright.
+set local role anon;
+select throws_ok('select * from public.tickets', '42501', null, 'anon cannot read tickets');
+select throws_ok('select * from public.messages', '42501', null, 'anon cannot read messages');
+select throws_ok('select * from public.ticket_events', '42501', null, 'anon cannot read ticket_events');
+select throws_ok('select * from public.case_links', '42501', null, 'anon cannot read case_links');
+select throws_ok('select * from public.intake_requests', '42501', null, 'anon cannot read intake_requests');
+select throws_ok('select * from public.rate_limits', '42501', null, 'anon cannot read rate_limits');
+select throws_ok('select * from public.staff', '42501', null, 'anon cannot read staff');
+reset role;
+
+-- authenticated but not staff
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"00000000-0000-0000-0000-0000000000a2","role":"authenticated"}';
+select is((select count(*)::int from public.tickets), 0, 'non-staff reads 0 tickets');
+select is((select count(*)::int from public.messages), 0, 'non-staff reads 0 messages');
+reset role;
+
+-- staff
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}';
+select is((select count(*)::int from public.tickets), 1, 'staff reads tickets');
+select is((select count(*)::int from public.messages), 1, 'staff reads messages');
+select is((select count(*)::int from public.ticket_events), 1, 'staff reads ticket_events');
+select throws_ok('select * from public.case_links', '42501', null, 'staff cannot read case_links');
+select throws_ok(
+  $$insert into public.tickets (source, sender_kind, sender_ref, contact_name, contact_email, category, subject)
+    values ('reclutamiento', 'candidate', 'MDL-X', 'Persona Prueba', 'prueba@example.com', 'otro', 'Asunto')$$,
+  '42501', null, 'staff cannot insert tickets');
+reset role;
+
+-- service role (bypasses RLS) reads case_links
+set local role service_role;
+select is((select count(*)::int from public.case_links), 1, 'service role reads case_links');
+reset role;
+
+select * from finish();
+rollback;
