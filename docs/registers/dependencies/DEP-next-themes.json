@@ -1,0 +1,28 @@
+{
+  "id": "DEP-next-themes",
+  "package": "next-themes",
+  "ecosystem": "npm",
+  "manifest": "package.json",
+  "version": "0.4.6",
+  "dependency_type": "runtime",
+  "need": "The sidebar's dark-mode switch (interface spec §2) and the system default: sets the `dark` class on <html> before paint, so there is no flash of the wrong theme (src/components/theme-provider.tsx, src/components/theme-toggle.tsx). shadcn's generated sonner.tsx reads the theme from it. No runtime dependencies. Licence policy (SEC-SUPPLY-010): MIT is on the allow list.",
+  "alternatives": [
+    "A hand-written inline script and localStorage: the same behaviour, more code to own, and an inline script to account for in the CSP",
+    "Only prefers-color-scheme: no switch, which the spec's sidebar asks for"
+  ],
+  "licence": "MIT",
+  "maintenance": {
+    "last_release": "2025-03-11",
+    "maintainers": 2,
+    "note": "Published by paco and trm217; repository github.com/pacocoursey/next-themes. Stable and small; no release since 2025-03-11. Added by `shadcn add sonner` as ^0.4.6 and pinned exact."
+  },
+  "vulnerabilities": {
+    "checked_at": "2026-11-18",
+    "tool": "npm audit --omit=dev",
+    "known": [],
+    "note": "No advisory for next-themes."
+  },
+  "recorded_at": "2026-11-18",
+  "recorded_by": "Claude (agent)",
+  "task_ids": ["TASK-004"]
+}

@@ -7,9 +7,24 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, monospace;
+  --font-heading: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --color-primary-hover: var(--primary-hover);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-status-new: var(--status-new);
+  --color-status-new-bg: var(--status-new-bg);
+  --color-status-waiting-staff: var(--status-waiting-staff);
+  --color-status-waiting-staff-bg: var(--status-waiting-staff-bg);
+  --color-status-waiting-requester: var(--status-waiting-requester);
+  --color-status-waiting-requester-bg: var(--status-waiting-requester-bg);
+  --color-status-resolved: var(--status-resolved);
+  --color-status-resolved-bg: var(--status-resolved-bg);
+  --color-status-closed: var(--status-closed);
+  --color-status-closed-bg: var(--status-closed-bg);
+  --color-status-mail-failed: var(--status-mail-failed);
+  --color-status-mail-failed-bg: var(--status-mail-failed-bg);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -48,73 +63,106 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Interface spec §6 (WCAG 2.2 AA). Every text/background pair, and the field
+   border (3:1), is checked in both themes by scripts/check-contrast.mjs
+   (tests/unit/contrast.test.ts). Keep values as #RRGGBB so the check reads them. */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  --background: #F8F7FA;
+  --foreground: #252334;
+  --card: #FFFFFF;
+  --card-foreground: #252334;
+  --popover: #FFFFFF;
+  --popover-foreground: #252334;
+  --primary: #5146A5;
+  --primary-hover: #403687;
+  --primary-foreground: #FFFFFF;
+  --secondary: #F4F3F7;
+  --secondary-foreground: #252334;
+  --muted: #F4F3F7;
+  --muted-foreground: #706D7D;
+  --accent: #EEEBFA;
+  --accent-foreground: #403687;
+  --destructive: #C23D45;
+  --success: #15804F;
+  --warning: #A3600A;
+  --border: #E5E3EB;
+  --input: #929196;
+  --ring: #5146A5;
+  --status-new: #1F5FAE;
+  --status-new-bg: #EAF1FB;
+  --status-waiting-staff: #8A5208;
+  --status-waiting-staff-bg: #FDF1E1;
+  --status-waiting-requester: #5146A5;
+  --status-waiting-requester-bg: #EEEBFA;
+  --status-resolved: #15804F;
+  --status-resolved-bg: #F0F8F3;
+  --status-closed: #55535F;
+  --status-closed-bg: #EEEDF1;
+  --status-mail-failed: #B0353D;
+  --status-mail-failed-bg: #FBEAEB;
+  --chart-1: #5146A5;
+  --chart-2: #1F5FAE;
+  --chart-3: #15804F;
+  --chart-4: #A3600A;
+  --chart-5: #C23D45;
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: #FFFFFF;
+  --sidebar-foreground: #252334;
+  --sidebar-primary: #5146A5;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #EEEBFA;
+  --sidebar-accent-foreground: #403687;
+  --sidebar-border: #E5E3EB;
+  --sidebar-ring: #5146A5;
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --background: #16151D;
+  --foreground: #ECEAF2;
+  --card: #201E2A;
+  --card-foreground: #ECEAF2;
+  --popover: #201E2A;
+  --popover-foreground: #ECEAF2;
+  --primary: #C4BDF7;
+  --primary-hover: #A99FF2;
+  --primary-foreground: #16151D;
+  --secondary: #2B2937;
+  --secondary-foreground: #ECEAF2;
+  --muted: #2B2937;
+  --muted-foreground: #A9A6B8;
+  --accent: #2D2846;
+  --accent-foreground: #C4BDF7;
+  --destructive: #F08A90;
+  --success: #5CCB94;
+  --warning: #E5A556;
+  --border: #34313F;
+  --input: #7C7989;
+  --ring: #C4BDF7;
+  --status-new: #9CC2F5;
+  --status-new-bg: #1E2A3D;
+  --status-waiting-staff: #F2C27E;
+  --status-waiting-staff-bg: #3A2C16;
+  --status-waiting-requester: #C4BDF7;
+  --status-waiting-requester-bg: #2D2846;
+  --status-resolved: #86DBAF;
+  --status-resolved-bg: #173326;
+  --status-closed: #C9C7D3;
+  --status-closed-bg: #2E2C38;
+  --status-mail-failed: #F5A6AB;
+  --status-mail-failed-bg: #3D1F23;
+  --chart-1: #C4BDF7;
+  --chart-2: #9CC2F5;
+  --chart-3: #5CCB94;
+  --chart-4: #E5A556;
+  --chart-5: #F08A90;
+  --sidebar: #201E2A;
+  --sidebar-foreground: #ECEAF2;
+  --sidebar-primary: #C4BDF7;
+  --sidebar-primary-foreground: #16151D;
+  --sidebar-accent: #2D2846;
+  --sidebar-accent-foreground: #C4BDF7;
+  --sidebar-border: #34313F;
+  --sidebar-ring: #C4BDF7;
 }
 
 @layer base {
@@ -126,5 +174,9 @@
   }
   html {
     @apply font-sans;
+  }
+  /* Links get a solid focus outline (3:1 or more, see check-contrast). */
+  a:focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
   }
 }

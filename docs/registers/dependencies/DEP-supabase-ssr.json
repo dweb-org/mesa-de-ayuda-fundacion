@@ -1,0 +1,29 @@
+{
+  "id": "DEP-supabase-ssr",
+  "package": "@supabase/ssr",
+  "ecosystem": "npm",
+  "manifest": "package.json",
+  "version": "0.12.7",
+  "dependency_type": "runtime",
+  "need": "Keeps the staff user's Supabase Auth session in request cookies for Server Components, Server Actions and the proxy (src/server/supabase-server.ts, src/proxy.ts). Staff reads go through that session and RLS, and every staff action checks is_staff() through it before any service-role write. Licence policy (SEC-SUPPLY-010): MIT is on the allow list; its one runtime dependency, cookie 1.1.1, is MIT too.",
+  "alternatives": [
+    "@supabase/supabase-js alone with a hand-written cookie adapter: re-implements chunked cookies, refresh and PKCE storage that this package already does",
+    "Storing the access token in our own signed cookie: a second session mechanism to secure and rotate",
+    "Next.js auth libraries (Auth.js and others): a second identity system beside Supabase Auth and RLS"
+  ],
+  "licence": "MIT",
+  "maintenance": {
+    "last_release": "2026-09-08",
+    "maintainers": 0,
+    "note": "Published by Supabase from github.com/supabase/ssr; npm lists no individual maintainers for it (organisation publish; recorded as 0). 0.12.7 is the latest stable (published 2026-09-08, more than two weeks before recording); pinned exact as the task ruling requires. Still 0.x: minor versions may break."
+  },
+  "vulnerabilities": {
+    "checked_at": "2026-11-18",
+    "tool": "npm audit --omit=dev",
+    "known": [],
+    "note": "No advisory for @supabase/ssr or cookie. The only open advisory in the tree is the moderate minimatch one (GHSA-g3hv-75wg-m249) through shadcn's @ts-morph/common, recorded in DEP-cn."
+  },
+  "recorded_at": "2026-11-18",
+  "recorded_by": "Claude (agent)",
+  "task_ids": ["TASK-004"]
+}

@@ -14,8 +14,17 @@
   ],
   "affected_files": [
     "src/server/status.ts",
+    "src/server/staff.ts",
     "src/server/staff-actions.ts",
-    "src/app/(staff)/"
+    "src/server/auth-actions.ts",
+    "src/server/staff-queries.ts",
+    "src/server/staff-pages.ts",
+    "src/server/supabase-server.ts",
+    "src/server/supabase-config.ts",
+    "src/proxy.ts",
+    "src/app/(staff)/",
+    "supabase/migrations/20261118000005_staff_actions.sql",
+    "src/app/globals.css"
   ],
   "approval_id": "APR-001",
   "requirement_ids": [
@@ -26,6 +35,8 @@
   ],
   "tests": [
     "tests/unit/status.test.ts",
-    "tests/integration/staff-actions.test.ts"
+    "tests/integration/staff-actions.test.ts",
+    "tests/unit/contrast.test.ts",
+    "supabase/tests/staff_rpc.test.sql"
   ]
 }

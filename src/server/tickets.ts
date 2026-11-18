@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { appUrl, mailSendBudgetMs, ownerNotifyAddress } from "./env";
 import type { EraseRequest, IntakeCase } from "./intake-schema";
 import { sendMail } from "./mail";
+import { withinBudget } from "./mail-budget";
 import { caseCreatedEmail, ownerNotifyEmail } from "./mail-templates";
 import type { Source } from "./signing";
 import { getSupabaseAdmin } from "./supabase-admin";
@@ -74,19 +75,6 @@ export async function findCaseRequest(
   if (ticketError) throw new Error(`tickets lookup failed: ${ticketError.code}`);
   // Deleted between the two reads: the row's ticket_id is now null.
   return ticket ? { number: ticket.number as string } : "erased";
-}
-
-/** Runs send, rejecting when it has not finished within ms. */
-async function withinBudget(ms: number, send: () => Promise<void>): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("mail_timeout")), ms);
-  });
-  try {
-    await Promise.race([send(), timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 export async function createTicketFromIntake(

@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
-function localSupabase(): { url: string; serviceKey: string } {
+function localSupabase(): { url: string; anonKey: string; serviceKey: string } {
   let out: string;
   try {
     out = execFileSync("npx", ["-y", "supabase@3.1.0", "status", "-o", "env"], {
@@ -22,8 +22,11 @@ function localSupabase(): { url: string; serviceKey: string } {
   }
   const url = vars.get("API_URL");
   const serviceKey = vars.get("SERVICE_ROLE_KEY") ?? vars.get("SECRET_KEY");
-  if (!url || !serviceKey) throw new Error("`supabase status` did not report API_URL and the service key.");
-  return { url, serviceKey };
+  const anonKey = vars.get("ANON_KEY") ?? vars.get("PUBLISHABLE_KEY");
+  if (!url || !serviceKey || !anonKey) {
+    throw new Error("`supabase status` did not report API_URL, the anon key and the service key.");
+  }
+  return { url, anonKey, serviceKey };
 }
 
 const supabase = localSupabase();
@@ -38,6 +41,7 @@ export default defineConfig({
     fileParallelism: false,
     env: {
       NEXT_PUBLIC_SUPABASE_URL: supabase.url,
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: supabase.anonKey,
       SUPABASE_SERVICE_ROLE_KEY: supabase.serviceKey,
       APP_URL: "http://localhost:3000",
       OWNER_NOTIFY_EMAIL: "owner@example.org",
