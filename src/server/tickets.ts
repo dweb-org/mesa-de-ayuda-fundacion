@@ -78,10 +78,18 @@ export async function findCaseRequest(
   return ticket ? { number: ticket.number as string } : "erased";
 }
 
-export async function createTicketFromIntake(
-  source: Source,
-  input: IntakeCase,
-): Promise<{ number: string; created: boolean }> {
+export type IntakeResult = {
+  number: string;
+  created: boolean;
+  /**
+   * For a new ticket, sends the sender's and the owner's emails. The route
+   * runs it with after() once the response is out, so a site never waits on
+   * SMTP. Null on a repeat, which sends nothing.
+   */
+  sendEmails: (() => Promise<void>) | null;
+};
+
+export async function createTicketFromIntake(source: Source, input: IntakeCase): Promise<IntakeResult> {
   const db = getSupabaseAdmin();
   const { token, hash } = newCaseToken();
   const { data, error } = await db.rpc("create_ticket_from_intake", {
@@ -101,19 +109,31 @@ export async function createTicketFromIntake(
   if (error) throw new Error(`create_ticket_from_intake failed: ${error.code}`);
   const result = data as { number: string; created: boolean } | { created: false; erased: true };
   if ("erased" in result) throw new TicketErasedError();
-  if (!result.created) return result;
+  const { number, created } = result;
+  if (!created) return { number, created, sendEmails: null };
+  return { number, created, sendEmails: () => sendIntakeEmails(source, number, input.email, token, hash) };
+}
 
-  // After commit: mail never undoes the ticket. The ticket was created with
-  // notify_failed_at set (the inbox shows "correo no enviado"); only a
-  // confirmed sender email clears it. A missing mail setting, a failure or a
-  // send that outlasts the budget leaves it set. The owner's notice never
-  // touches the flag.
-  const { number } = result;
+/**
+ * After commit: mail never undoes the ticket. The ticket was created with
+ * notify_failed_at set (the inbox shows "correo no enviado"); only a confirmed
+ * sender email clears it, and only while its link is the ticket's newest
+ * (clear_notify_mark). A missing mail setting, a failure or a send that
+ * outlasts the budget leaves it set. The owner's notice never touches the
+ * flag. Never throws.
+ */
+async function sendIntakeEmails(
+  source: Source,
+  number: string,
+  email: string,
+  token: string,
+  hash: string,
+): Promise<void> {
   const budgetMs = mailSendBudgetMs();
   const [toSender, toOwner] = await Promise.allSettled([
     withinBudget(budgetMs, async () => {
       const mail = caseCreatedEmail(number, `${appUrl()}/c/${number}#k=${token}`);
-      await sendMail(input.email, mail.subject, mail.text);
+      await sendMail(email, mail.subject, mail.text);
     }),
     withinBudget(budgetMs, async () => {
       const mail = ownerNotifyEmail(number, source, "nuevo");
@@ -121,15 +141,14 @@ export async function createTicketFromIntake(
     }),
   ]);
   if (toSender.status === "fulfilled") {
-    const { error: clearError } = await db.from("tickets").update({ notify_failed_at: null }).eq("number", number);
-    if (clearError) console.error(`intake: sender mail sent but flag not cleared for ${number} (${source})`);
+    const { error } = await getSupabaseAdmin().rpc("clear_notify_mark", { p_number: number, p_token_hash: hash });
+    if (error) console.error(`intake: sender mail sent but flag not cleared for ${number} (${source}): ${error.code}`);
   } else {
     console.error(`intake: sender mail not sent for ${number} (${source})`);
   }
   if (toOwner.status === "rejected") {
     console.error(`intake: owner notice not sent for ${number} (${source})`);
   }
-  return result;
 }
 
 export async function eraseSender(source: Source, input: EraseRequest): Promise<{ deleted: number }> {

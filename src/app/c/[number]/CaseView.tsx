@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { afterQuietReload } from "@/lib/case-reload";
 import { formatDate } from "@/lib/format";
 import { REQUESTER_REPLY_MAX, REQUESTER_STATUS, type TicketStatus } from "@/lib/ticket-labels";
 import { cn } from "@/lib/utils";
@@ -104,7 +105,7 @@ export function CaseView() {
   const fetchCase = useCallback(
     (quiet: boolean) => {
       if (!quiet) setLoad({ kind: "loading" });
-      void loadCase(number).then(setLoad);
+      void loadCase(number).then((next) => setLoad((current) => (quiet ? afterQuietReload(current, next) : next)));
     },
     [number],
   );
@@ -208,8 +209,8 @@ function InvalidLink() {
     <div role="alert" className="flex flex-col gap-3 rounded-xl bg-card p-6">
       <h1 className="text-2xl/8 font-semibold">Enlace no válido</h1>
       <p className="text-base/6">
-        Este enlace no abre ningún caso. Revisa que lo abriste completo y usa el enlace de tu correo más reciente: cada
-        correo nuevo reemplaza el enlace anterior.
+        Este enlace no abre ningún caso. Revisa que lo abriste completo, tal como llegó en el correo. Si te enviamos un
+        enlace nuevo, usa ese: al reenviarlo, los anteriores dejan de funcionar.
       </p>
     </div>
   );

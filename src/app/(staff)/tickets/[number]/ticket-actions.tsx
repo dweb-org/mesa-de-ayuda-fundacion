@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/dialog";
 import { deleteTicket, reissueLink } from "@/server/staff-actions";
 
-/** "Reenviar enlace": revokes the old link and emails a new one, after a confirmation. */
+/** "Reenviar enlace": revokes every earlier link and emails a new one, after a confirmation. */
 export function ReissueLinkButton({ number }: { number: string }) {
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -37,7 +37,7 @@ export function ReissueLinkButton({ number }: { number: string }) {
       const r = await reissueLink(number).catch(() => null);
       setOpen(false);
       if (r?.ok && r.mailed) toast.success("Enviamos un enlace nuevo a la persona.");
-      else if (r?.ok) toast.error("El enlace anterior ya no funciona, pero no se pudo enviar el correo. Intenta de nuevo.");
+      else if (r?.ok) toast.error("Los enlaces anteriores ya no funcionan, pero no se pudo enviar el correo. Intenta de nuevo.");
       else toast.error("No se pudo reenviar el enlace. Intenta de nuevo.");
     });
   }
@@ -51,7 +51,7 @@ export function ReissueLinkButton({ number }: { number: string }) {
         <DialogHeader>
           <DialogTitle>¿Reenviar el enlace del caso {number}?</DialogTitle>
           <DialogDescription>
-            Enviaremos un enlace nuevo al correo de la persona. El enlace anterior dejará de funcionar.
+            Enviaremos un enlace nuevo al correo de la persona. Los enlaces anteriores dejarán de funcionar.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

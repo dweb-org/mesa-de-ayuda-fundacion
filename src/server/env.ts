@@ -37,13 +37,25 @@ export function signingSecret(source: keyof typeof SECRET_NAMES): string | null 
   return value ? value : null;
 }
 
+/** Upper bound of MAIL_SEND_BUDGET_MS; a larger value is capped to it. */
+export const MAIL_SEND_BUDGET_MAX_MS = 15_000;
+
 /**
- * Longest time intake waits for each email before answering (ms). The default
- * covers the transport's connection and greeting timeouts; the ticket stays
- * marked until the sender's email is confirmed sent.
+ * Longest time one email may take before it counts as not sent (ms), at most
+ * MAIL_SEND_BUDGET_MAX_MS (also the default). Intake sends after its response
+ * (after()), so this bounds the background work, not the site's wait; a staff
+ * reply, a reissue and a sender's reply wait for it. It is shorter than the
+ * transport's worst case (connection, greeting and socket timeouts in mail.ts)
+ * on purpose: a send that outlasts it leaves "correo no enviado" set.
  */
 export function mailSendBudgetMs(): number {
-  return z.coerce.number().int().positive().default(20_000).parse(process.env.MAIL_SEND_BUDGET_MS || undefined);
+  const ms = z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(MAIL_SEND_BUDGET_MAX_MS)
+    .parse(process.env.MAIL_SEND_BUDGET_MS || undefined);
+  return Math.min(ms, MAIL_SEND_BUDGET_MAX_MS);
 }
 
 /** The Turnstile secret, or null when it is not configured (every check then fails). */

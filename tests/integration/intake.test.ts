@@ -4,6 +4,20 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 vi.mock("@/server/mail", () => ({ sendMail: vi.fn(async () => {}) }));
 
+// The intake route sends its emails with next/server after(), once the
+// response is out. Outside Next.js the callbacks are collected here, and each
+// test runs them with runAfter(), as the platform would after responding.
+const { pending } = vi.hoisted(() => ({ pending: [] as Array<() => unknown> }));
+vi.mock("next/server", () => ({
+  after: (task: (() => unknown) | Promise<unknown>) => {
+    pending.push(typeof task === "function" ? task : () => task);
+  },
+}));
+
+async function runAfter(): Promise<void> {
+  while (pending.length > 0) await pending.shift()!();
+}
+
 import { POST as postCase } from "@/app/api/intake/v1/cases/route";
 import { POST as postErase } from "@/app/api/intake/v1/erase/route";
 import { sendMail } from "@/server/mail";
@@ -88,6 +102,7 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
+  pending.length = 0;
   mail.mockReset();
   mail.mockResolvedValue(undefined);
 });
@@ -101,9 +116,14 @@ describe("POST /api/intake/v1/cases", () => {
   const input = aCase(ref);
   let number = "";
 
-  it("creates the ticket, first message, link and event, and mails the sender and the owner", async () => {
+  it("creates the ticket, first message, link and event, and mails the sender and the owner after responding", async () => {
     const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(input)));
     expect(res.status).toBe(201);
+    // The response did not wait for the emails: none was tried yet, and the
+    // ticket is still marked "correo no enviado".
+    expect(mail).not.toHaveBeenCalled();
+    expect((await ticketsOf(ref))[0].notify_failed_at).not.toBeNull();
+    await runAfter();
     const text = await res.text();
     const body = JSON.parse(text);
     expect(Object.keys(body)).toEqual(["number"]);
@@ -136,8 +156,8 @@ describe("POST /api/intake/v1/cases", () => {
     expect(senderSubject + senderText).not.toContain(input.message);
 
     const [, ownerSubject, ownerText] = toOwner!;
-    expect(ownerSubject + ownerText).toContain(number);
-    expect(ownerSubject + ownerText).toContain("reclutamiento");
+    expect(ownerSubject).toBe(`Nuevo caso ${number} (Reclutamiento)`);
+    expect(ownerText).toContain(number);
     for (const value of [input.name, input.email, input.message, input.subject, ref]) {
       expect(ownerSubject + ownerText).not.toContain(value);
     }
@@ -147,6 +167,8 @@ describe("POST /api/intake/v1/cases", () => {
     const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(input)));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ number });
+    expect(pending).toHaveLength(0);
+    await runAfter();
     expect(mail).not.toHaveBeenCalled();
     expect(await ticketsOf(ref)).toHaveLength(1);
   });
@@ -160,6 +182,8 @@ describe("POST /api/intake/v1/cases", () => {
     const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(failing)));
     expect(res.status).toBe(201);
     const { number: failedNumber } = await res.json();
+    await runAfter();
+    expect(mail).toHaveBeenCalled();
 
     const [ticket] = await ticketsOf(failRef);
     expect(ticket.number).toBe(failedNumber);
@@ -176,7 +200,7 @@ describe("POST /api/intake/v1/cases", () => {
     }
   });
 
-  it("Review Focus 5: a sender mail that never resolves leaves notify_failed_at set, and the response is bounded", async () => {
+  it("Review Focus 5: a sender mail that never resolves leaves notify_failed_at set; the response never waits for it", async () => {
     process.env.MAIL_SEND_BUDGET_MS = "200";
     const hangRef = `MDL-${run}-HANG`;
     const hanging = aCase(hangRef);
@@ -187,6 +211,10 @@ describe("POST /api/intake/v1/cases", () => {
     const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(hanging)));
     expect(res.status).toBe(201);
     expect(Date.now() - started).toBeLessThan(5000);
+    // The after-callback is bounded by the send budget.
+    const sending = Date.now();
+    await runAfter();
+    expect(Date.now() - sending).toBeLessThan(2000);
     const [ticket] = await ticketsOf(hangRef);
     expect(ticket.notify_failed_at).not.toBeNull();
     delete process.env.MAIL_SEND_BUDGET_MS;
@@ -200,6 +228,7 @@ describe("POST /api/intake/v1/cases", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(aCase(ownerRef))));
     expect(res.status).toBe(201);
+    await runAfter();
     const [ticket] = await ticketsOf(ownerRef);
     expect(ticket.notify_failed_at).toBeNull();
   });
@@ -211,6 +240,7 @@ describe("POST /api/intake/v1/cases", () => {
     expect(res.status).toBe(422);
     expect(await res.json()).toEqual({ error: "invalid", fields: ["message"] });
     expect(await ticketsOf(longRef)).toHaveLength(0);
+    await runAfter();
     expect(mail).not.toHaveBeenCalled();
   });
 
@@ -237,10 +267,12 @@ describe("POST /api/intake/v1/cases", () => {
       expect(res.status).toBe(201);
       fifthNumber = (await res.json()).number;
     }
+    await runAfter();
     mail.mockClear();
 
     const repeat = await postCase(signed("/api/intake/v1/cases", JSON.stringify(fifth)));
     expect(repeat.status).toBe(200);
+    await runAfter();
     expect(await repeat.json()).toEqual({ number: fifthNumber });
     expect(mail).not.toHaveBeenCalled();
 
@@ -327,10 +359,12 @@ describe("POST /api/intake/v1/erase", () => {
       .order("created_at", { ascending: false })
       .limit(1);
     eraseEventIds.push(...(events ?? []).map((event) => event.id as string));
+    await runAfter();
     mail.mockClear();
 
     const retry = await postCase(signed("/api/intake/v1/cases", JSON.stringify(original)));
     expect(retry.status).toBe(410);
+    await runAfter();
     expect(await retry.json()).toEqual({ error: "erased" });
     expect(await ticketsOf(goneRef)).toHaveLength(0);
     expect(mail).not.toHaveBeenCalled();

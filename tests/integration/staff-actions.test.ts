@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 vi.mock("@/server/mail", () => ({ sendMail: vi.fn(async () => {}) }));
 
+import { getCase } from "@/server/case-access";
 import { sendMail } from "@/server/mail";
 import { deleteTicket, reissueLink, setStatus, staffReply } from "@/server/staff";
 import { getSupabaseAdmin } from "@/server/supabase-admin";
@@ -161,7 +162,7 @@ describe("staffReply", () => {
     expect(data).toEqual([{ author: "staff", body: "Nota solo para el equipo", internal: true }]);
   });
 
-  it("a reply mails the sender the only active link, without the answer text, and waits on the person", async () => {
+  it("a reply mails a new link without the answer text; the earlier link keeps working (owner decision)", async () => {
     const t = await aTicket({ notify_failed_at: new Date().toISOString() });
     const body = `Respuesta ${run} <b>con marcas</b>`;
     const result = await staffReply(staffDb, t.number, body, false);
@@ -169,18 +170,52 @@ describe("staffReply", () => {
     expect(mail).toHaveBeenCalledTimes(1);
     const [to, subject, text] = mail.mock.calls[0];
     expect(to).toBe(CONTACT);
-    expect(subject).toBe(`Hay una respuesta en tu caso ${t.number}`);
+    expect(subject).toBe(`Tienes una respuesta en tu caso ${t.number}`);
     expect(text).not.toContain(body);
     const token = text.match(/#k=([A-Za-z0-9_-]{43})/)?.[1] ?? "";
-    // One active link per ticket: the previous token is revoked.
-    const { data: old } = await db.from("case_links").select("revoked_at").eq("token_hash", hashToken(t.token)).single();
-    expect(old?.revoked_at).not.toBeNull();
-    const { data: active } = await db.from("case_links").select("token_hash").eq("ticket_id", t.id).is("revoked_at", null);
-    expect(active).toEqual([{ token_hash: hashToken(token) }]);
+    expect(token).not.toBe(t.token);
+    // Links stay valid: a reply issues a link for its email and revokes nothing.
+    const { data: active } = await db
+      .from("case_links")
+      .select("token_hash")
+      .eq("ticket_id", t.id)
+      .is("revoked_at", null)
+      .order("created_at");
+    expect(active).toEqual([{ token_hash: hashToken(t.token) }, { token_hash: hashToken(token) }]);
+    expect(await getCase(t.number, t.token)).not.toBeNull();
+    expect(await getCase(t.number, token)).not.toBeNull();
     const row = await ticketRow(t.id);
     expect(row?.status).toBe("waiting_on_requester");
-    // The sender now holds a working link: the "correo no enviado" mark is cleared.
+    // The email with the new link went out: the "correo no enviado" mark is cleared.
     expect(row?.notify_failed_at).toBeNull();
+  });
+
+  it("a whitespace-only reply or note is refused before writing; other text is stored verbatim", async () => {
+    const t = await aTicket();
+    for (const internal of [false, true]) {
+      expect(await staffReply(staffDb, t.number, " \n\t ", internal)).toEqual({ ok: false, error: "invalid" });
+    }
+    expect(await count("messages", "ticket_id", t.id)).toBe(1);
+    expect(await staffReply(staffDb, t.number, "  Hola  ", true)).toEqual({ ok: true, mailed: false });
+    const { data } = await db.from("messages").select("body").eq("ticket_id", t.id).eq("author", "staff");
+    expect(data).toEqual([{ body: "  Hola  " }]);
+    expect(mail).not.toHaveBeenCalled();
+  });
+
+  it("a bad APP_URL after the reply is stored answers ok with mailed false, so the reply is not sent twice", async () => {
+    const t = await aTicket();
+    vi.stubEnv("APP_URL", "no es una URL");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await staffReply(staffDb, t.number, "Hola", false)).toEqual({ ok: true, mailed: false });
+      expect(await reissueLink(staffDb, t.number)).toEqual({ ok: true, mailed: false });
+    } finally {
+      vi.unstubAllEnvs();
+      log.mockRestore();
+    }
+    expect(mail).not.toHaveBeenCalled();
+    expect(await count("messages", "ticket_id", t.id)).toBe(2);
+    expect((await ticketRow(t.id))?.notify_failed_at).not.toBeNull();
   });
 
   it("a reply sets the status the owner chose", async () => {
@@ -239,12 +274,15 @@ describe("setStatus", () => {
 });
 
 describe("reissueLink", () => {
-  it("revokes the old token's hash, mails a new working link and clears notify_failed_at", async () => {
+  it("revokes every earlier link, mails a new working link and clears notify_failed_at", async () => {
     const t = await aTicket({ notify_failed_at: new Date().toISOString() });
-    expect(await reissueLink(staffDb, t.number)).toEqual({ ok: true, mailed: true });
+    // A reply first, so the ticket holds two working links before the reissue.
+    expect(await staffReply(staffDb, t.number, "Hola", false)).toEqual({ ok: true, mailed: true });
+    const replyToken = mail.mock.calls[0][2].match(/#k=([A-Za-z0-9_-]{43})/)?.[1] ?? "";
+    expect(await getCase(t.number, replyToken)).not.toBeNull();
+    mail.mockClear();
 
-    const { data: old } = await db.from("case_links").select("revoked_at").eq("token_hash", hashToken(t.token)).single();
-    expect(old?.revoked_at).not.toBeNull();
+    expect(await reissueLink(staffDb, t.number)).toEqual({ ok: true, mailed: true });
 
     expect(mail).toHaveBeenCalledTimes(1);
     const [to, subject, text] = mail.mock.calls[0];
@@ -253,6 +291,10 @@ describe("reissueLink", () => {
     const token = text.match(new RegExp(`/c/${t.number}#k=([A-Za-z0-9_-]{43})`))?.[1] ?? "";
     const { data: active } = await db.from("case_links").select("token_hash").eq("ticket_id", t.id).is("revoked_at", null);
     expect(active).toEqual([{ token_hash: hashToken(token) }]);
+    // Only the newest link opens the case.
+    expect(await getCase(t.number, t.token)).toBeNull();
+    expect(await getCase(t.number, replyToken)).toBeNull();
+    expect(await getCase(t.number, token)).not.toBeNull();
     expect((await ticketRow(t.id))?.notify_failed_at).toBeNull();
   });
 
@@ -305,7 +347,7 @@ describe("'correo no enviado' is set with the new link, before any email is trie
       const held = heldMail();
       const done = act(t.number);
       await held.sending;
-      // Had the function died here, the old link would be revoked and the mark would say so.
+      // Had the function died here, the mark would say the new link was never mailed.
       expect((await ticketRow(t.id))?.notify_failed_at).not.toBeNull();
       held.release();
       expect(await done).toEqual({ ok: true, mailed: true });
@@ -320,6 +362,35 @@ describe("'correo no enviado' is set with the new link, before any email is trie
       expect((await ticketRow(t.id))?.notify_failed_at).not.toBeNull();
     });
   }
+});
+
+describe("'correo no enviado' and concurrent emails", () => {
+  it("an earlier email sent after a newer link was issued does not clear the mark the newer one set", async () => {
+    const t = await aTicket();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    // Reply A's email waits until released; reply B's email fails.
+    let releaseA: () => void = () => {};
+    let startedA: () => void = () => {};
+    const sendingA = new Promise<void>((resolve) => (startedA = resolve));
+    mail
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            releaseA = resolve;
+            startedA();
+          }),
+      )
+      .mockImplementationOnce(() => Promise.reject(new Error("SMTP down")));
+
+    const a = staffReply(staffDb, t.number, "Primera", false);
+    await sendingA;
+    expect(await staffReply(staffDb, t.number, "Segunda", false)).toEqual({ ok: true, mailed: false });
+    releaseA();
+    expect(await a).toEqual({ ok: true, mailed: true });
+    log.mockRestore();
+    // B's link was never mailed, so the mark B set stays.
+    expect((await ticketRow(t.id))?.notify_failed_at).not.toBeNull();
+  });
 });
 
 describe("deleteTicket", () => {
