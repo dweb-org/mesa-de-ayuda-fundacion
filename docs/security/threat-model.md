@@ -40,6 +40,8 @@
 | Case link token | Only the SHA-256 hash in `case_links`; the raw token is in the sender's email and URL fragment | The sender |
 | Audit trail | `ticket_events` | Staff; holds ticket number, actor, action, time, never personal data or case text |
 | Idempotency keys | `intake_requests` | Server only |
+| Attachment metadata (ticket, link, message, storage path, size) | `attachments` | Staff (RLS select); the server with the service key |
+| Attachment images | Storage buckets `attachments-incoming` (quarantine, raw upload) and `attachments` (re-encoded WebP); both private, no storage policies | Server only (service role); staff and senders see them through 60-second signed URLs. Not backed up (owner, 2026-11-18) |
 | Staff accounts | Supabase Auth, `staff` | The owner |
 | Secrets | Vercel environment variables, local `.env.local` (git-ignored) | The owner |
 

@@ -1,0 +1,42 @@
+{
+  "id": "TASK-009",
+  "title": "Attachments: data and storage",
+  "objective": "Plan docs/superpowers/plans/2026-11-18-help-desk-attachments.md, Task A1",
+  "type": "FEATURE",
+  "priority": "P2",
+  "complexity": "MEDIUM",
+  "effort": "S",
+  "work_status": "IMPLEMENTED_UNVERIFIED",
+  "proposed_solution": "Two private buckets without storage policies and an attachments table with staff-select RLS, service-role writes",
+  "acceptance_criteria": [
+    "Both buckets are private, 8 MiB, image-only, with no storage policies",
+    "attachments has RLS on, staff select only, no writes for anon or authenticated"
+  ],
+  "affected_files": [
+    "supabase/migrations/20261118000014_attachments.sql",
+    "supabase/tests/attachments.test.sql",
+    "docs/security/threat-model.md"
+  ],
+  "approval_id": "APR-002",
+  "requirement_ids": [
+    "REQ-008"
+  ],
+  "depends_on": [
+    "TASK-005"
+  ],
+  "tests": [
+    "supabase/tests/attachments.test.sql"
+  ],
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-08.txt",
+      "environment": "local",
+      "description": "npx supabase@3.1.0 test db: Result PASS (attachments.test.sql 22 assertions)"
+    }
+  ],
+  "authors": [
+    "Claude implementer subagent (attachments Task A1)"
+  ],
+  "reviewers": []
+}

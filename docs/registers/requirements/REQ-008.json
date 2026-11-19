@@ -1,0 +1,21 @@
+{
+  "id": "REQ-008",
+  "source_ref": "docs/superpowers/specs/2026-11-18-help-desk-attachments-addendum.md",
+  "name": "Photo attachments",
+  "description": "A sender attaches up to 3 images to a reply; images are re-encoded to WebP on the server and shown to staff through short-lived signed URLs (addendum 5)",
+  "priority": "P2",
+  "work_status": "IN_PROGRESS",
+  "test_case_ids": [
+    "TC-018",
+    "TC-019",
+    "TC-020",
+    "TC-021",
+    "TC-022",
+    "TC-023",
+    "TC-024",
+    "TC-025",
+    "TC-026",
+    "TC-027",
+    "TC-028"
+  ]
+}
