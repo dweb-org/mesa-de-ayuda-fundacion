@@ -1,0 +1,26 @@
+{
+  "id": "TC-026",
+  "requirement_ids": [
+    "REQ-008"
+  ],
+  "scenario": "CSP img-src allows the Supabase Storage origin and nothing else new",
+  "steps": [
+    "Run tests/unit/security-headers.test.ts (npm test)",
+    "E2E (RUN-2026-11-18-10): read the served Content-Security-Policy and count securitypolicyviolation events on the case page and the ticket view"
+  ],
+  "expected_result": "img-src is exactly 'self' data: blob: https://abc.supabase.co for NEXT_PUBLIC_SUPABASE_URL https://abc.supabase.co/, and 'self' data: blob: when the URL is unset; the other directives are unchanged; served img-src 'self' data: blob: http://127.0.0.1:54321 locally; 0 CSP violations while thumbnails and the Dialog load",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "unit",
+  "result": "PASSED",
+  "run_id": "RUN-2026-11-18-10",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-10.txt",
+      "environment": "local",
+      "description": "npm test: security-headers.test.ts passed; E2E: 0 CSP violations on the case page and the ticket view"
+    }
+  ]
+}

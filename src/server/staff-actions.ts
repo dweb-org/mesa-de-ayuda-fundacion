@@ -29,3 +29,8 @@ export async function reissueLink(number: string) {
 export async function deleteTicket(number: string) {
   return staff.deleteTicket(await getSupabaseSession(), number);
 }
+
+/** 60-second signed view URLs of the ticket's images; read-only, so no refresh(). */
+export async function attachmentUrls(number: string) {
+  return staff.attachmentUrls(await getSupabaseSession(), number);
+}

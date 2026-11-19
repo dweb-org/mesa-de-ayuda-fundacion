@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { signOut } from "@/server/auth-actions";
 import { requireStaffSession } from "@/server/staff-pages";
 import { getTicket, type TicketDetail } from "@/server/staff-queries";
+import { AttachmentGrid } from "./attachment-grid";
 import { Composer } from "./composer";
 import { StatusSelect } from "./status-select";
 import { DeleteTicketButton, ReissueLinkButton } from "./ticket-actions";
@@ -104,8 +105,13 @@ async function TicketContent({ params }: { params: PageProps<"/tickets/[number]"
                     </time>
                   </CardTitle>
                 </CardHeader>
-                <CardContent>
-                  <p className="text-base/6 break-words whitespace-pre-wrap">{m.body}</p>
+                <CardContent className="flex flex-col gap-3">
+                  {/* An image-only reply has an empty body: show its images, no empty text. */}
+                  {m.body ? <p className="text-base/6 break-words whitespace-pre-wrap">{m.body}</p> : null}
+                  {/* getTicket lists no images while ATTACHMENTS_ENABLED is off. */}
+                  {m.attachments.length > 0 ? (
+                    <AttachmentGrid number={ticket.number} attachments={m.attachments} />
+                  ) : null}
                 </CardContent>
               </Card>
             ))}

@@ -12,6 +12,8 @@ import "server-only";
 //    worker runs per request): download, check and re-encode (image-check.ts),
 //    store the WebP in the clean bucket, mark ready, empty the quarantine.
 //    A refused file is marked rejected with its reason and its object removed.
+//    An id that is already ready and not yet attached (a repeated or a
+//    concurrent confirm of the same upload) is reported ready, never rejected.
 // 4. The reply links ready ids to its message (requester_reply).
 //
 // Logs carry codes only; never an id, path, token or file content (rule 7).
@@ -32,6 +34,10 @@ type RejectReason = "type" | "size" | "decode" | "missing" | "expired";
 
 /** A pending upload older than this is refused at confirm (the sweep removes it later). */
 const PENDING_MAX_AGE_MS = 3_600_000;
+
+/** How long a confirm that lost the race for the clean object waits for the winner to finish. */
+const CONCURRENT_WAIT_MS = 10_000;
+const CONCURRENT_POLL_MS = 200;
 
 /** Pending rows and signed upload URLs for `count` images (the route has checked 1–3). */
 export async function requestUploadSlots(number: unknown, token: unknown, count: number): Promise<SlotResult> {
@@ -106,7 +112,13 @@ async function confirmOne(link: ActiveLink, id: string, row: { storage_path: str
     throw error;
   }
 
-  await putClean(row.storage_path, clean.webp);
+  if ((await putClean(row.storage_path, clean.webp)) === "exists") {
+    // A concurrent confirm of the same upload stored the object first: it is
+    // that confirm's to mark and keep. Wait until it leaves pending; the caller
+    // then reports it by its final state.
+    await waitWhilePending(link, id);
+    return false;
+  }
   let marked: boolean;
   try {
     marked = await setResult(link, id, { ready: true, width: clean.width, height: clean.height, bytes: clean.bytes });
@@ -124,10 +136,43 @@ async function confirmOne(link: ActiveLink, id: string, row: { storage_path: str
   return true;
 }
 
+/** Waits (bounded) while the row is still pending. */
+async function waitWhilePending(link: ActiveLink, id: string): Promise<void> {
+  const until = Date.now() + CONCURRENT_WAIT_MS;
+  while (Date.now() < until) {
+    const { data, error } = await getSupabaseAdmin()
+      .from("attachments")
+      .select("status")
+      .eq("id", id)
+      .eq("link_id", link.linkId)
+      .maybeSingle();
+    if (error) throw new Error(`attachment lookup failed: ${error.code}`);
+    if (data?.status !== "pending") return;
+    await new Promise((resolve) => setTimeout(resolve, CONCURRENT_POLL_MS));
+  }
+}
+
+/** Of `ids`, those that are ready, unattached rows of this link and ticket. */
+async function readyUnattached(link: ActiveLink, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const { data, error } = await getSupabaseAdmin()
+    .from("attachments")
+    .select("id")
+    .in("id", ids)
+    .eq("link_id", link.linkId)
+    .eq("ticket_id", link.ticketId)
+    .eq("status", "ready")
+    .is("message_id", null);
+  if (error) throw new Error(`attachment lookup failed: ${error.code}`);
+  return new Set((data ?? []).map((r) => r.id as string));
+}
+
 /**
  * Checks the uploads `ids` (the route has checked 1–3 distinct UUIDs). An id
  * that is not a pending row of this link (another ticket's or link's, unknown,
- * already done) goes to `rejected` and is not touched.
+ * rejected, attached) goes to `rejected` and is not touched. An id that ends
+ * ready, unattached, on this link (checked here, or by a concurrent or earlier
+ * confirm) goes to `ready`, so the page never calls a usable image refused.
  */
 export async function confirmUploads(number: unknown, token: unknown, ids: string[]): Promise<ConfirmResult> {
   const link = await findActiveLink(number, token);
@@ -147,12 +192,16 @@ export async function confirmUploads(number: unknown, token: unknown, ids: strin
   if (error) throw new Error(`attachment lookup failed: ${error.code}`);
   const pending = new Map((data ?? []).map((r) => [r.id as string, r as { storage_path: string; created_at: string }]));
 
-  const ready: string[] = [];
-  const rejected: string[] = [];
+  const checked = new Set<string>();
   for (const id of ids) {
     const row = pending.get(id);
-    if (row && (await confirmOne(link, id, row))) ready.push(id);
-    else rejected.push(id);
+    if (row && (await confirmOne(link, id, row))) checked.add(id);
   }
-  return { result: "ok", ready, rejected };
+  // Re-read the ids not marked ready here: another confirm may have made them ready.
+  const already = await readyUnattached(link, ids.filter((id) => !checked.has(id)));
+  return {
+    result: "ok",
+    ready: ids.filter((id) => checked.has(id) || already.has(id)),
+    rejected: ids.filter((id) => !checked.has(id) && !already.has(id)),
+  };
 }

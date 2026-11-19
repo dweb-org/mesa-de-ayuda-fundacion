@@ -21,7 +21,9 @@ function contentSecurityPolicy(): string {
     "script-src": ["'self'", "'unsafe-inline'", TURNSTILE, ...(dev ? ["'unsafe-eval'"] : [])],
     // Inline style attributes from React, Radix and Sonner.
     "style-src": ["'self'", "'unsafe-inline'"],
-    "img-src": ["'self'", "data:", "blob:"],
+    // Supabase Storage: 60-second signed view URLs of attachment thumbnails
+    // (ADR-0001 consequences). blob: is the picker's local preview.
+    "img-src": ["'self'", "data:", "blob:", ...supabaseOrigin()],
     "font-src": ["'self'"],
     "connect-src": ["'self'", ...supabaseOrigin(), ...(dev ? ["ws://localhost:*", "ws://127.0.0.1:*"] : [])],
     "frame-src": [TURNSTILE],

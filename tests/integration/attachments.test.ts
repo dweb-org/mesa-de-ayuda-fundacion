@@ -349,6 +349,39 @@ describe("upload, check and confirm", () => {
     expect(await eventsFor(b.id)).not.toContainEqual(expect.objectContaining({ kind: "attachment_rejected" }));
   });
 
+  it("a repeated confirm reports an image that is already ready as ready, not rejected", async () => {
+    const t = await aTicket();
+    const { id, result } = await uploadAndConfirm(t, jpegBytes, "image/jpeg");
+    expect(result).toEqual({ ready: [id], rejected: [] });
+    const path = (await row(id)).storage_path as string;
+    expect(await confirmFor(t, [id])).toEqual({ ready: [id], rejected: [] });
+    expect((await row(id)).status).toBe("ready");
+    expect(await objectExists("attachments", path)).toBe(true);
+    expect(await eventsFor(t.id)).not.toContainEqual(expect.objectContaining({ kind: "attachment_rejected" }));
+  });
+
+  it("two concurrent confirms of the same upload both report it ready and keep its clean object", async () => {
+    const t = await aTicket();
+    const slot = await oneSlot(t);
+    expect((await put(slot.uploadUrl, jpegBytes, "image/jpeg")).ok).toBe(true);
+    const results = await Promise.all([confirmFor(t, [slot.id]), confirmFor(t, [slot.id])]);
+    expect(results).toEqual([
+      { ready: [slot.id], rejected: [] },
+      { ready: [slot.id], rejected: [] },
+    ]);
+    const r = await row(slot.id);
+    expect(r.status).toBe("ready");
+    expect(await objectExists("attachments", r.storage_path)).toBe(true);
+    expect(await objectExists("attachments-incoming", `${t.id}/${slot.id}`)).toBe(false);
+  });
+
+  it("an image already attached to a message is not reported ready again", async () => {
+    const t = await aTicket();
+    const id = await readyRow(t);
+    expect((await replyFor(t, "con imagen", [id])).status).toBe(200);
+    expect(await confirmFor(t, [id])).toEqual({ ready: [], rejected: [id] });
+  });
+
   it("a pending row older than 1 hour is rejected as expired at confirm", async () => {
     const t = await aTicket();
     const slot = await oneSlot(t);

@@ -24,7 +24,7 @@ Each screen uses only the operations of plan Tasks 3–5. Every screen has the s
 |---|---|---|---|
 | 1 | Login (desktop, mobile) | Email and password; no sign-up or social login | Default; submitting; "Correo o contraseña incorrectos." |
 | 2 | Inbox | Status counts at the top; search by number or subject; filters for status, source and sender kind; table with number, subject, source, sender kind, status badge, age and "Correo no enviado"; newest activity first; pagination | Loading skeleton; populated; empty ("No hay casos con estos filtros."); error ("Ocurrió un error al cargar los casos. Intenta de nuevo." with "Actualizar") |
-| 3 | Ticket view | Header with number, subject and status select; thread oldest first, with internal notes shaded and labelled "Nota interna"; composer tabs "Respuesta" / "Nota interna" with a 0/5000 counter and "Enviar y dejar en…" (default "Esperando a la persona"); side panel with the sender's name, email, reference, kind and source, plus dates; "Reenviar enlace" (confirm dialog: "Los enlaces anteriores dejarán de funcionar."; it is the only action that revokes links, a reply keeps earlier links working) and "Eliminar caso" (destructive confirm: cannot be undone) | Sending (button disabled); sent toast; send failed (text kept); not found |
+| 3 | Ticket view | Header with number, subject and status select; thread oldest first, with internal notes shaded and labelled "Nota interna"; composer tabs "Respuesta" / "Nota interna" with a 0/5000 counter and "Enviar y dejar en…" (default "Esperando a la persona"); side panel with the sender's name, email, reference, kind and source, plus dates; "Reenviar enlace" (confirm dialog: "Los enlaces anteriores dejarán de funcionar."; it is the only action that revokes links, a reply keeps earlier links working) and "Eliminar caso" (destructive confirm: cannot be undone). While `ATTACHMENTS_ENABLED` is on: a message's images as a thumbnail grid under its text (an image-only reply shows only its thumbnails, no empty text), and a full-size view in a Dialog (see below) | Sending (button disabled); sent toast; send failed (text kept); not found; images: placeholder until the 60-second URLs arrive, "No se pudieron cargar las imágenes. Actualiza la página." when they cannot be had |
 | 4 | Sender case page (mobile first) | "Hola, <first name>"; "Caso SOP-000123"; subject; status in plain words; thread without internal notes; reply with a 0/5000 counter and Turnstile; large send button. Never shows the email, the full name or internal notes | Loading; active; reply sent ("Respuesta enviada…", kept on screen even if the quiet reload after it fails); "Enlace no válido" ("Este enlace no abre ningún caso. Revisa que lo abriste completo, tal como llegó en el correo. Si te enviamos un enlace nuevo, usa ese: al reenviarlo, los anteriores dejan de funcionar."); closed ("Este caso está cerrado. Para una consulta nueva, abre un caso nuevo desde el sitio donde lo enviaste."); too many replies ("Espera un momento antes de volver a enviar") |
 | 5 | Candidate form (recruitment site) | Candidate code, email, category, subject (≤150), message (≤5000), Turnstile | Default; field errors; submitting; confirmation, always the same ("Si los datos coinciden, recibirás un correo con el enlace a tu caso."); service down (text kept) |
 | 6 | Manager form (team panel) | Category, subject, message; the session identifies the manager | As 5, with a plain confirmation |
@@ -33,13 +33,25 @@ Each screen uses only the operations of plan Tasks 3–5. Every screen has the s
 | 9 | Email "Tienes una respuesta en tu caso SOP-000123" | One line saying there is an answer, and a "Ver tu caso" button. **Never the answer text.** The mockup's filler text is replaced by this | — |
 | 10 | Owner notification | "Nuevo caso SOP-000123 (Reclutamiento)" or "Nueva respuesta en SOP-000123 (Reclutamiento|Voluntariado)". No name, email or case text | — |
 
-**Photo attachments on screen 4 (addendum §5.5; v1.1, only while `ATTACHMENTS_ENABLED` is `true`).** The server side is built (`docs/design/api-contract.md` §3.2–3.4); the picker, previews and thumbnails are built in attachments Task A3. A reply needs text or at least one image: with an image, the text may be left empty. Copy:
+**Photo attachments on screens 3 and 4 (addendum §5.3, §5.5; v1.1, only while `ATTACHMENTS_ENABLED` is `true`; built in attachments Task A3).** With the flag off, neither screen shows the button, the hint, a preview or a thumbnail. A reply needs text or at least one image: with an image, the text may be left empty, and the send button is enabled when the text is not blank or at least one image is ready (owner, 2026-11-18), and disabled while an image is still uploading or being checked. Copy:
 
 - button "Adjuntar imágenes";
 - hint, which depends on `HEIC_ENABLED` (owner decision 2026-11-18): off (the default) "Hasta 3 imágenes (JPG, PNG o WebP), máximo 8 MB cada una"; on "Hasta 3 imágenes (JPG, PNG, WebP o HEIC), máximo 8 MB cada una";
 - "Quitar" on each preview; an upload progress state;
 - "No pudimos usar esta imagen" (confirm listed it in `rejected`), "Ya alcanzaste el máximo de imágenes" (409 `limit`), and the existing "Espera un momento antes de volver a enviar" (429);
 - alt text "Imagen adjunta N de M".
+
+Picker and states (screen 4, mobile first):
+
+- "Adjuntar imágenes" is a `<label>` styled as an outline button (44 px high) for a visually hidden, focusable `<input type="file" multiple>`: Tab reaches it, Enter or Space opens the system picker, and the label shows the focus ring. It is enabled once Turnstile has passed (the hint then adds " · Completa la verificación para adjuntar." until it has), and disabled while images are uploading, while sending, and with 3 images chosen (the hint then adds " · Ya alcanzaste el máximo de imágenes."). The `accept` list names HEIC only while `HEIC_ENABLED` is on.
+- Choosing files: files of the wrong type, empty or over 8 MiB are refused in the browser ("No pudimos usar esta imagen."); past 3, the extra files are dropped ("Ya alcanzaste el máximo de imágenes."). The rest go in one slot request with the current Turnstile token (which is then reset: the reply needs a fresh one), are uploaded straight to Storage with a progress bar each ("Subiendo…"), then checked ("Revisando…"), then "Lista" or "No pudimos usar esta imagen".
+- Each chosen image shows a square preview (`URL.createObjectURL`) with its alt text and a "Quitar" button (accessible name "Quitar: Imagen adjunta N de M"). A HEIC outside Safari, or any image whose preview fails to load, shows a neutral placeholder with the same alt text; no HEIC decoder is sent to the browser. "Quitar" only takes the image out of this reply's `attachmentIds`; the server's unattached-image sweep removes it later.
+- Every state change is announced in the reply's existing `aria-live="polite"` region: "Subiendo la imagen…" / "Subiendo las imágenes…", "Imagen lista para enviar." / "Imágenes listas para enviar.", "No pudimos usar esta imagen. Quítala y elige otra.", "Ya alcanzaste el máximo de imágenes.", "Espera un momento antes de volver a adjuntar imágenes." (429), the Turnstile message (422), "No pudimos subir las imágenes. Intenta de nuevo." (network or 500). A 404 shows "Enlace no válido"; 409 `closed` shows the closed notice.
+
+Thumbnails and the full-size view (screens 3 and 4):
+
+- Under each message, a grid of 96 px (112 px from `sm`) square thumbnail buttons, each an `<img>` with alt "Imagen adjunta N de M" (never inline HTML, never `next/image`, `referrerPolicy="no-referrer"`). Activating one opens the image Dialog: title "Imagen adjunta N de M", the image at full size within the viewport, "Cerrar" button; focus moves into it, is trapped, Esc or "Cerrar" closes it, and focus returns to the thumbnail. While the URL is loading: "Cargando la imagen…"; if it fails: "No pudimos mostrar la imagen. Ciérrala y vuelve a abrirla."
+- URLs last 60 seconds. The ticket view asks `attachmentUrls` when a message's thumbnails mount and again when an image is opened. The case page re-reads the case quietly before opening an image when its URLs are older than 45 seconds.
 
 Screens 5–7 are built by the two PHP sites in their own style (the second plan). The help desk builds screens 1–4 and the email templates 8–10.
 
@@ -56,11 +68,12 @@ Screens 5–7 are built by the two PHP sites in their own style (the second plan
 | Messages | Card |
 | Composer | Tabs, Textarea |
 | Reissue link | Dialog |
+| Full-size image (`src/components/attachment-dialog.tsx`) | Dialog |
 | Delete | AlertDialog |
 | Notifications | Toast (Sonner) |
 | Loading | Skeleton |
 
-No new components are needed.
+No new shadcn components are needed: the image view reuses Dialog, and the picker's button is a `<label>` with Button's styles (`buttonVariants`).
 
 ## 5. Status badges
 
@@ -101,7 +114,8 @@ Contrast was computed with the WCAG formula. "On bg" means on `#F8F7FA`.
 ## 7. Accessibility checks (K044)
 
 - **Focus and keyboard:** a visible focus ring on every interactive element; dialogs are keyboard-trapped and close with Esc.
-- **Errors and live updates:** errors appear in text and are announced (`aria-live` for the toast and the send result).
+- **Errors and live updates:** errors appear in text and are announced (`aria-live` for the toast and the send result; on the case page the same region announces every upload state and error).
+- **Images:** every thumbnail, preview and placeholder has the alt text "Imagen adjunta N de M"; the file input is a real, focusable input with a visible label; the image Dialog follows the Dialog rules above and returns focus to its thumbnail.
 - **Touch targets:** at least 24×24 px, and 44×44 px on the case page.
 - **Labels:** every field has a visible label.
 - **Language:** `lang="es"` on `<html>`.

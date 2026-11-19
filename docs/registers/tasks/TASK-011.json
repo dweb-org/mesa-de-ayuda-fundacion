@@ -1,0 +1,66 @@
+{
+  "id": "TASK-011",
+  "title": "Attachments: viewing",
+  "objective": "Plan docs/superpowers/plans/2026-11-18-help-desk-attachments.md, Task A3",
+  "type": "FEATURE",
+  "priority": "P2",
+  "complexity": "MEDIUM",
+  "effort": "M",
+  "work_status": "IMPLEMENTED_UNVERIFIED",
+  "proposed_solution": "getCase lists each non-internal message's ready, attached images with 60-second signed URLs made per request after the token check and the read limit (one createSignedUrls call); getTicket lists them through RLS without URLs and the attachmentUrls server action signs them after the staff check; the case page gets the picker (label + hidden file input, one slot request with the Turnstile token, PUT with progress, confirm, previews with Quitar, aria-live states) and both views a thumbnail grid and a keyboard-accessible Dialog; CSP img-src gains the Supabase Storage origin; ATTACHMENTS_ENABLED off hides every attachment UI and HEIC_ENABLED picks the hint; confirm reports an already-ready id as ready (A2 review carry-over)",
+  "acceptance_criteria": [
+    "The sender's case view lists only ready images attached to this ticket's non-internal messages, each with a 60-second signed URL made for that request; never pending, rejected, unattached or another ticket's images",
+    "attachmentUrls answers forbidden without staff and not_found while ATTACHMENTS_ENABLED is off or for an unknown ticket; signed URLs are never cached or reused across callers",
+    "CSP img-src is exactly 'self' data: blob: plus the Supabase origin; nothing else changes",
+    "With ATTACHMENTS_ENABLED off, neither the case page nor the ticket view shows the picker or a thumbnail, and no signed URL is made",
+    "Images render only as <img> with alt 'Imagen adjunta N de M'; the full-size Dialog opens and closes by keyboard and returns focus; upload states and errors are announced in the aria-live region",
+    "A repeated or concurrent confirm of an image that is ready reports it as ready, never 'No pudimos usar esta imagen'"
+  ],
+  "affected_files": [
+    "next.config.ts",
+    "src/lib/attachment-picker.ts",
+    "src/components/attachment-dialog.tsx",
+    "src/server/attachment-storage.ts",
+    "src/server/attachments.ts",
+    "src/server/case-access.ts",
+    "src/server/staff-queries.ts",
+    "src/server/staff.ts",
+    "src/server/staff-actions.ts",
+    "src/app/c/[number]/CaseView.tsx",
+    "src/app/(staff)/tickets/[number]/page.tsx",
+    "src/app/(staff)/tickets/[number]/attachment-grid.tsx",
+    "tests/unit/attachment-picker.test.ts",
+    "tests/unit/security-headers.test.ts",
+    "tests/integration/attachments-view.test.ts",
+    "tests/integration/attachments.test.ts",
+    "tests/integration/case-access.test.ts",
+    "docs/design/interface-spec.md",
+    "docs/design/api-contract.md",
+    "docs/architecture/decisions/ADR-0001-csp.md"
+  ],
+  "approval_id": "APR-002",
+  "requirement_ids": [
+    "REQ-008"
+  ],
+  "depends_on": [
+    "TASK-010"
+  ],
+  "tests": [
+    "tests/unit/attachment-picker.test.ts",
+    "tests/unit/security-headers.test.ts",
+    "tests/integration/attachments-view.test.ts",
+    "tests/integration/attachments.test.ts",
+    "tests/integration/case-access.test.ts"
+  ],
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-10.txt",
+      "environment": "local",
+      "description": "npm run check, npm run test:integration and npx supabase@3.1.0 test db passed; next build + next start E2E in chrome-headless-shell with both flags on (JPEG and HEIC attached, image-only reply, sender and staff thumbnails and keyboard Dialog, 0 CSP violations, no signed URL shared between sessions, lifetime 60 s) and with ATTACHMENTS_ENABLED unset (no attachment UI, no signed URL)"
+    }
+  ],
+  "authors": [
+    "Claude implementer subagent (attachments Task A3)"
+  ]
+}

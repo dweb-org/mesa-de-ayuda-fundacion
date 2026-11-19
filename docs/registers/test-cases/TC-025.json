@@ -1,0 +1,26 @@
+{
+  "id": "TC-025",
+  "requirement_ids": [
+    "REQ-008"
+  ],
+  "scenario": "Viewing attachments: the sender's case view and the staff attachmentUrls action give 60-second signed URLs, made per request, after the token check (sender) or the staff check (staff), for ready images attached to that ticket only; with ATTACHMENTS_ENABLED off there are none",
+  "steps": [
+    "Run tests/integration/attachments-view.test.ts (npm run test:integration)",
+    "E2E (RUN-2026-11-18-10): next start with the flags on, then unset; chrome-headless-shell on the case page and the staff ticket view"
+  ],
+  "expected_result": "getCase lists only ready, attached images of the ticket's non-internal messages, each URL /object/sign/attachments/ with a JWT exp - iat of 60, served as image/webp; another ticket's, pending, rejected, unattached and internal-note images are never listed; attachmentUrls gives a URL per ready attached image to staff, forbidden to no session and non-staff, not_found for an unknown ticket; two calls give different tokens; flag off: attachmentsEnabled false, every attachments list empty, attachmentUrls not_found, no picker or thumbnail on either screen",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "authorization",
+  "result": "PASSED",
+  "run_id": "RUN-2026-11-18-10",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-10.txt",
+      "environment": "local",
+      "description": "tests/integration/attachments-view.test.ts 7 tests passed; E2E: sender and staff thumbnails loaded, no signed URL shared between the two sessions, all lifetimes 60 s; flag off: no attachment UI and no signed URL requested"
+    }
+  ]
+}

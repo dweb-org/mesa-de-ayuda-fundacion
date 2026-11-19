@@ -7,7 +7,8 @@ import "server-only";
 // Every invalid case (unknown number, revoked token, another ticket's token,
 // malformed input) takes the same path: hash, one lookup by hash and number,
 // no row. Callers answer all of them with the same 404.
-import { mailSendBudgetMs, ownerNotifyAddress } from "./env";
+import { signedViewUrls } from "./attachment-storage";
+import { attachmentsEnabled, heicEnabled, mailSendBudgetMs, ownerNotifyAddress } from "./env";
 import { sendMail } from "./mail";
 import { withinBudget } from "./mail-budget";
 import { ownerNotifyEmail } from "./mail-templates";
@@ -34,8 +35,24 @@ export class CaseRateLimitedError extends Error {
   }
 }
 
-export type CaseMessage = { author: "staff" | "requester"; body: string; created_at: string };
-export type CaseView = { subject: string; status: TicketStatus; firstName: string; messages: CaseMessage[] };
+/** A ready image attached to a message, with a 60-second signed view URL made for this request. */
+export type CaseAttachment = { id: string; url: string; width: number; height: number };
+export type CaseMessage = {
+  author: "staff" | "requester";
+  body: string;
+  created_at: string;
+  attachments: CaseAttachment[];
+};
+export type CaseView = {
+  subject: string;
+  status: TicketStatus;
+  firstName: string;
+  /** ATTACHMENTS_ENABLED: the page shows the picker and thumbnails only when true. */
+  attachmentsEnabled: boolean;
+  /** HEIC_ENABLED: whether the picker offers and names HEIC. */
+  heicEnabled: boolean;
+  messages: CaseMessage[];
+};
 export type ReplyResult = "ok" | "refused" | "not_found" | "rate_limited";
 
 export type ActiveLink = {
@@ -81,10 +98,44 @@ export function firstNameOf(contactName: string): string {
   return contactName.trim().split(/\s+/)[0] ?? "";
 }
 
+type AttachmentRow = { id: string; message_id: string; storage_path: string; width: number; height: number };
+
+/**
+ * The ready images attached to the given messages of this ticket, by message
+ * id, each with a 60-second signed view URL. Every path is signed in one call,
+ * per request (never cached; SEC-NEXT-006). Empty while ATTACHMENTS_ENABLED is off.
+ */
+async function messageAttachments(ticketId: string, messageIds: string[]): Promise<Map<string, CaseAttachment[]>> {
+  const byMessage = new Map<string, CaseAttachment[]>();
+  if (!attachmentsEnabled() || messageIds.length === 0) return byMessage;
+  const { data, error } = await getSupabaseAdmin()
+    .from("attachments")
+    .select("id, message_id, storage_path, width, height")
+    .eq("ticket_id", ticketId)
+    .eq("status", "ready")
+    .not("message_id", "is", null)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
+  if (error) throw new Error(`case attachments lookup failed: ${error.code}`);
+  // At most 20 rows per ticket. Only images of the listed (non-internal) messages.
+  const listed = new Set(messageIds);
+  const rows = ((data ?? []) as AttachmentRow[]).filter((r) => listed.has(r.message_id));
+  const urls = await signedViewUrls(rows.map((r) => r.storage_path));
+  for (const r of rows) {
+    const url = urls.get(r.storage_path);
+    if (!url) continue;
+    const list = byMessage.get(r.message_id) ?? [];
+    list.push({ id: r.id, url, width: r.width, height: r.height });
+    byMessage.set(r.message_id, list);
+  }
+  return byMessage;
+}
+
 /**
  * The case for a valid, active link: subject, status, the sender's first name
- * and the non-internal messages, oldest first. Null for any invalid link.
- * Throws CaseRateLimitedError past the per-link read limit.
+ * and the non-internal messages, oldest first, each with its ready images.
+ * Null for any invalid link. Throws CaseRateLimitedError past the per-link
+ * read limit (checked before any image URL is signed).
  */
 export async function getCase(number: unknown, token: unknown): Promise<CaseView | null> {
   const link = await findActiveLink(number, token);
@@ -95,20 +146,26 @@ export async function getCase(number: unknown, token: unknown): Promise<CaseView
   }
   const { data, error } = await getSupabaseAdmin()
     .from("messages")
-    .select("author, body, created_at")
+    .select("id, author, body, created_at")
     .eq("ticket_id", link.ticketId)
     .eq("internal", false)
     .order("created_at", { ascending: true })
     .order("id", { ascending: true });
   if (error) throw new Error(`case messages lookup failed: ${error.code}`);
+  const messages = data ?? [];
+  const images = await messageAttachments(link.ticketId, messages.map((m) => m.id as string));
   return {
     subject: link.subject,
     status: link.status,
     firstName: firstNameOf(link.contactName),
-    messages: (data ?? []).map((m) => ({
+    attachmentsEnabled: attachmentsEnabled(),
+    heicEnabled: attachmentsEnabled() && heicEnabled(),
+    // The message id is used only to group the images; it is not sent.
+    messages: messages.map((m) => ({
       author: m.author as CaseMessage["author"],
       body: m.body as string,
       created_at: m.created_at as string,
+      attachments: images.get(m.id as string) ?? [],
     })),
   };
 }

@@ -137,9 +137,12 @@ describe("reading a case", () => {
       subject: `Asunto ${run}`,
       status: "waiting_on_requester",
       firstName: "Ana",
+      // The integration config turns ATTACHMENTS_ENABLED on; HEIC_ENABLED is unset.
+      attachmentsEnabled: true,
+      heicEnabled: false,
       messages: [
-        { author: "requester", body: "Mensaje inicial", created_at: expect.any(String) },
-        { author: "staff", body: "Respuesta del equipo", created_at: expect.any(String) },
+        { author: "requester", body: "Mensaje inicial", created_at: expect.any(String), attachments: [] },
+        { author: "staff", body: "Respuesta del equipo", created_at: expect.any(String), attachments: [] },
       ],
     });
 
@@ -289,7 +292,12 @@ describe("replying", () => {
     expect(res.status).toBe(200);
     expect(await requesterBodies(t.id)).toEqual(["Mensaje inicial", markup]);
     const view = await getCase(t.number, t.token);
-    expect(view?.messages.at(-1)).toEqual({ author: "requester", body: markup, created_at: expect.any(String) });
+    expect(view?.messages.at(-1)).toEqual({
+      author: "requester",
+      body: markup,
+      created_at: expect.any(String),
+      attachments: [],
+    });
   });
 
   it("emoji and exactly 5000 characters are accepted; empty, whitespace-only and 5001 get 422 and store nothing", async () => {

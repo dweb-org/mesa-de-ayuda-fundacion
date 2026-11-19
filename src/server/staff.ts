@@ -7,7 +7,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { STAFF_BODY_MAX, TICKET_NUMBER, TICKET_STATUSES } from "@/lib/ticket-labels";
-import { appUrl, mailSendBudgetMs } from "./env";
+import { signedViewUrls } from "./attachment-storage";
+import { appUrl, attachmentsEnabled, mailSendBudgetMs } from "./env";
 import { sendMail } from "./mail";
 import { withinBudget } from "./mail-budget";
 import { caseCreatedEmail, staffReplyEmail } from "./mail-templates";
@@ -182,4 +183,53 @@ export async function deleteTicket(session: SupabaseClient, number: string): Pro
     return failed;
   }
   return data === true ? { ok: true } : notFound;
+}
+
+/**
+ * 60-second signed view URLs for the ticket's ready, attached images, by
+ * attachment id, made for this request only (never cached; SEC-NEXT-006).
+ * The rows are read through the caller's session (RLS: staff select policy);
+ * only the signing uses the service role, because the bucket has no policies.
+ * forbidden without staff; not_found while ATTACHMENTS_ENABLED is off and for
+ * an unknown or malformed number. Read-only: no refresh.
+ */
+export async function attachmentUrls(
+  session: SupabaseClient,
+  number: string,
+): Promise<ActionResult<{ urls: Record<string, string> }>> {
+  const userId = await staffUserId(session);
+  if (!userId) return forbidden;
+  if (!attachmentsEnabled()) return notFound;
+  const input = Number_.safeParse(number);
+  if (!input.success) return notFound;
+  const { data: ticket, error } = await session.from("tickets").select("id").eq("number", input.data).maybeSingle();
+  if (error) {
+    console.error(`staff: attachment lookup failed for ${input.data}: ${error.code}`);
+    return failed;
+  }
+  if (!ticket) return notFound;
+  const { data: rows, error: rowsError } = await session
+    .from("attachments")
+    .select("id, storage_path")
+    .eq("ticket_id", ticket.id)
+    .eq("status", "ready")
+    .not("message_id", "is", null);
+  if (rowsError) {
+    console.error(`staff: attachment lookup failed for ${input.data}: ${rowsError.code}`);
+    return failed;
+  }
+  const list = (rows ?? []) as { id: string; storage_path: string }[];
+  let signed: Map<string, string>;
+  try {
+    signed = await signedViewUrls(list.map((r) => r.storage_path));
+  } catch {
+    console.error(`staff: attachment URLs not signed for ${input.data}`);
+    return failed;
+  }
+  const urls: Record<string, string> = {};
+  for (const r of list) {
+    const url = signed.get(r.storage_path);
+    if (url) urls[r.id] = url;
+  }
+  return { ok: true, urls };
 }

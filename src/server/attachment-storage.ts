@@ -49,12 +49,21 @@ export async function downloadIncoming(path: string): Promise<Uint8Array | null>
   return new Uint8Array(await data.arrayBuffer());
 }
 
-/** Stores the re-encoded WebP in the clean bucket; never overwrites. */
-export async function putClean(path: string, webp: Buffer): Promise<void> {
+function isDuplicate(error: StorageFailure): boolean {
+  return error.status === 409 || error.statusCode === "409" || error.code === "Duplicate";
+}
+
+/**
+ * Stores the re-encoded WebP in the clean bucket; never overwrites. "exists"
+ * when an object is already at the path (a concurrent confirm stored it first).
+ */
+export async function putClean(path: string, webp: Buffer): Promise<"stored" | "exists"> {
   const { error } = await storage()
     .from(CLEAN)
     .upload(path, webp, { contentType: "image/webp", upsert: false, cacheControl: "60" });
-  if (error) throw storageFailed(error);
+  if (!error) return "stored";
+  if (isDuplicate(error)) return "exists";
+  throw storageFailed(error);
 }
 
 export async function removeObjects(bucket: string, paths: string[]): Promise<void> {

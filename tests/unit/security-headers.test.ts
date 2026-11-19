@@ -41,6 +41,33 @@ describe("security headers (SEC-NEXT-007)", () => {
     expect(h["Content-Security-Policy"]).not.toContain("ws:");
   });
 
+  it("img-src allows the Supabase origin and nothing else new", async () => {
+    const h = await headersFor({ NODE_ENV: "production", NEXT_PUBLIC_SUPABASE_URL: "https://abc.supabase.co/" });
+    const csp = directives(h["Content-Security-Policy"]);
+    expect(csp["img-src"]).toEqual(["'self'", "data:", "blob:", "https://abc.supabase.co"]);
+    // The same directives as before; the Storage origin was added to img-src only.
+    expect(Object.keys(csp)).toEqual([
+      "default-src",
+      "script-src",
+      "style-src",
+      "img-src",
+      "font-src",
+      "connect-src",
+      "frame-src",
+      "frame-ancestors",
+      "base-uri",
+      "form-action",
+      "object-src",
+    ]);
+    expect(csp["style-src"]).toEqual(["'self'", "'unsafe-inline'"]);
+    expect(csp["font-src"]).toEqual(["'self'"]);
+  });
+
+  it("img-src has no remote origin when the Supabase URL is unset", async () => {
+    const h = await headersFor({ NODE_ENV: "production", NEXT_PUBLIC_SUPABASE_URL: "" });
+    expect(directives(h["Content-Security-Policy"])["img-src"]).toEqual(["'self'", "data:", "blob:"]);
+  });
+
   it("adds 'unsafe-eval' and local websockets only in development", async () => {
     const csp = directives((await headersFor({ NODE_ENV: "development" }))["Content-Security-Policy"]);
     expect(csp["script-src"]).toContain("'unsafe-eval'");

@@ -1,0 +1,96 @@
+run_id: RUN-2026-11-18-10
+tasks: TASK-011
+approval: APR-002
+session: attachments A3 implementer (not a K082 verifier)
+purpose: viewing photo attachments (A3): unit, integration and pgTAP suites; production build served by next start with ATTACHMENTS_ENABLED=true and HEIC_ENABLED=true, then with ATTACHMENTS_ENABLED unset; the case page and the staff ticket view driven in chrome-headless-shell
+command: `npm run check`; `npm run test:integration -- --reporter=verbose`; `npx supabase@3.1.0 test db`; `npx next build` and `npx next start -p 3103` (NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321, local stack keys exported from `supabase status`, Cloudflare's documented always-pass Turnstile test keys); a throwaway script in the session scratchpad (Playwright 1.65 driver, chrome-headless-shell) ran `on` and `off` journeys; it created one test ticket, link and staff user per journey and removed them, their objects and their rate-limit rows afterwards; the server was stopped after each journey
+cwd: repository root (branch feat/help-desk-app)
+head_commit: cb9a5b9
+code_state: cb9a5b9 plus the uncommitted A3 changes, committed with this file
+environment: local, Linux WSL2, node v24.22.3; local Supabase stack (Docker, supabase CLI 3.1.0); mail and Turnstile stubbed in the test suites; the E2E used Cloudflare's always-pass test keys (siteverify over the network; a slow siteverify answer is retried by the script, see notes); no cloud project
+exit_code: 0
+summary: npm run check passed (lint 0 errors, 2 pre-existing warnings in tests/integration/login.test.ts; typecheck; 21 unit files, 139 tests; build; check:keys); test:integration 7 files, 105 tests passed (attachments-view.test.ts 7, attachments.test.ts 27); supabase test db 12 files, 172 tests PASS; E2E flags on: JPEG + HEIC attached and sent with text, JPEG sent with no text, 3 thumbnails for the sender (390x844 mobile viewport) and for staff, Dialog by keyboard on both, 0 CSP violations, 0 console errors, no signed URL shared between the two sessions, every signed URL 60 s; flag unset: no picker, no thumbnail, no signed URL
+----- output (verbatim excerpts; ANSI colours and per-test timings removed) -----
+npm run check: ✖ 2 problems (0 errors, 2 warnings); Test Files  21 passed (21); Tests  139 passed (139); ✓ Compiled successfully; check:keys: no service key in .next/static.
+npm run test:integration: Test Files  7 passed (7); Tests  105 passed (105)
+--- tests/integration/attachments-view.test.ts and the A3 additions to attachments.test.ts / case-access.test.ts (verbose)
+ ✓ tests/integration/attachments.test.ts > upload, check and confirm > a repeated confirm reports an image that is already ready as ready, not rejected
+ ✓ tests/integration/attachments.test.ts > upload, check and confirm > two concurrent confirms of the same upload both report it ready and keep its clean object
+ ✓ tests/integration/attachments.test.ts > upload, check and confirm > an image already attached to a message is not reported ready again
+ ✓ tests/integration/attachments-view.test.ts > sender's case view > case view lists the ticket's ready, attached images with 60-second signed URLs
+ ✓ tests/integration/attachments-view.test.ts > sender's case view > case view never lists another ticket's attachments, pending or unattached ones
+ ✓ tests/integration/attachments-view.test.ts > sender's case view > the stored file is served as image/webp
+ ✓ tests/integration/attachments-view.test.ts > staff > getTicket lists each message's ready images (id, width, height) through RLS
+ ✓ tests/integration/attachments-view.test.ts > staff > attachmentUrls: staff get a URL per ready attachment; no session and non-staff get forbidden
+ ✓ tests/integration/attachments-view.test.ts > staff > signed URLs are made per request: two calls give different tokens
+ ✓ tests/integration/attachments-view.test.ts > ATTACHMENTS_ENABLED off > flag off: no attachments in the case view or the staff action
+ ✓ tests/integration/case-access.test.ts > reading a case > the right token reads the case: first name, subject, status, non-internal messages only
+ ✓ tests/integration/case-access.test.ts > replying > markup is stored and returned verbatim
+--- tests/unit (verbose excerpt)
+ ✓ tests/unit/security-headers.test.ts > security headers (SEC-NEXT-007) > sends an enforced CSP and the other headers on every route in production
+ ✓ tests/unit/security-headers.test.ts > security headers (SEC-NEXT-007) > img-src allows the Supabase origin and nothing else new
+ ✓ tests/unit/security-headers.test.ts > security headers (SEC-NEXT-007) > img-src has no remote origin when the Supabase URL is unset
+ ✓ tests/unit/security-headers.test.ts > security headers (SEC-NEXT-007) > adds 'unsafe-eval' and local websockets only in development
+ ✓ tests/unit/security-headers.test.ts > framework fingerprint > does not send X-Powered-By
+ ✓ tests/unit/attachment-picker.test.ts > checkChosenFiles > accepts up to 3 JPEG/PNG/WebP/HEIC files of at most 8388608 bytes
+ ✓ tests/unit/attachment-picker.test.ts > checkChosenFiles > 8388608 bytes is accepted; an empty file is refused
+ ✓ tests/unit/attachment-picker.test.ts > checkChosenFiles > over the limit, only the files that fit are accepted
+ ✓ tests/unit/attachment-picker.test.ts > checkChosenFiles > with HEIC off, HEIC/HEIF files are refused like any other unsupported type
+ ✓ tests/unit/attachment-picker.test.ts > copy > alt text reads 'Imagen adjunta 1 de 3'
+ ✓ tests/unit/attachment-picker.test.ts > copy > hint names JPG, PNG, WebP and HEIC
+ ✓ tests/unit/attachment-picker.test.ts > copy > the hint and the accept list omit HEIC while HEIC_ENABLED is off
+ ✓ tests/unit/attachment-picker.test.ts > copy > holds the exact interface strings of addendum §5.5
+ Tests  13 passed (13)
+--- npx supabase@3.1.0 test db
+Files=12, Tests=172,  0
+Result: PASS
+--- E2E, ATTACHMENTS_ENABLED=true HEIC_ENABLED=true (scratchpad script output, verbatim; URLs and tokens are never printed)
+CSP img-src: img-src 'self' data: blob: http://127.0.0.1:54321
+PASS picker button and hint shown
+PASS file input is keyboard-focusable
+live region: Imágenes listas para enviar.
+PASS HEIC preview is a placeholder with alt text (Chromium)
+PASS send enabled with an image and no text
+PASS sender sees 3 thumbnails loaded
+sender thumbnail alts: ["Imagen adjunta 1 de 2","Imagen adjunta 2 de 2","Imagen adjunta 1 de 1"]
+PASS image-only message has no empty text bubble
+sender dialog: {"alt":"Imagen adjunta 1 de 2","title":"Imagen adjunta 1 de 2","focusInside":true,"w":1200,"back":true}
+PASS sender dialog by keyboard: opens, focus inside, Escape returns focus
+PASS sender CSP violations: 0
+PASS sender console errors: 0
+PASS staff sees 3 thumbnails loaded (3)
+staff img alts: ["Imagen adjunta 1 de 2","Imagen adjunta 2 de 2","Imagen adjunta 1 de 1"]
+staff dialog: {"alt":"Imagen adjunta 1 de 2","title":"Imagen adjunta 1 de 2","focusInside":true,"w":1200,"back":true}
+PASS staff dialog by keyboard: opens, focus inside, Escape returns focus
+PASS staff CSP violations: 0
+PASS staff console errors: 0
+signed view URLs requested: sender 5, staff 5, shared 0
+PASS no signed URL reused across sessions
+PASS signed URL lifetimes: 60
+requester messages: ["Mensaje inicial","Adjunto dos fotos",""]
+attachments: [{"s":"ready","w":1200,"h":900,"onMsg":1},{"s":"ready","w":64,"h":48,"onMsg":1},{"s":"ready","w":1200,"h":900,"onMsg":2}]
+PASS 3 ready images linked (2 on reply 1, 1 on the image-only reply)
+cleanup done
+--- E2E, ATTACHMENTS_ENABLED unset (same build, server restarted)
+PASS flag off: no picker on the case page
+PASS flag off: no thumbnail on the case page
+PASS flag off: no thumbnail grid in the staff view
+PASS flag off: no signed URL requested
+PASS flag off: console errors 0
+cleanup done
+--- next start output, flags-on journey (verbatim; the owner notice fails because SMTP is not configured locally)
+▲ Next.js 16.4.6
+- Local:         http://localhost:3103
+- Network:       http://10.255.255.254:3103
+✓ Ready in 181ms
+✓ Running next.config.ts took 46ms
+case: owner notice not sent for SOP-000990 (voluntariado)
+case: owner notice not sent for SOP-000990 (voluntariado)
+case: owner notice not sent for SOP-000991 (voluntariado)
+case: owner notice not sent for SOP-000991 (voluntariado)
+next start: stopped (both journeys)
+----- notes -----
+- Earlier attempts of the same script in this session failed on the harness side, not the app: (1) Cloudflare's siteverify did not answer within the 5 s TURNSTILE_TIMEOUT_MS ("turnstile: siteverify failed or timed out" in the server log); the page showed the Turnstile message, as specified, and the script now retries; (2) the script clicked "Enviar respuesta" before the widget had issued a fresh token (the page then said "Completa la verificación antes de enviar."); it now waits for one; (3) it counted staff images before every grid's URLs had arrived. One app fix came out of these runs: the image Dialog did not return focus to its thumbnail on close (it has no DialogTrigger); onCloseAutoFocus now does, and the run above checks it.
+- Supabase Storage signs deterministically: two requests for the same object in the same second get the same token. Nothing is cached or stored; the E2E sessions requested their URLs seconds apart and shared none.
+- Image order inside one reply follows (created_at, id), not the order the sender picked them (the slots are created together and the pick order is not stored).
+- No Playwright in the project (QA-NEXT-001 gap, carried over): this run is the manual-journey evidence.

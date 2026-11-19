@@ -12,6 +12,7 @@ import {
   type TicketSource,
   type TicketStatus,
 } from "@/lib/ticket-labels";
+import { attachmentsEnabled } from "./env";
 
 export const INBOX_PAGE_SIZE = 20;
 
@@ -96,10 +97,26 @@ export type TicketDetail = {
   resolved_at: string | null;
   closed_at: string | null;
   notify_failed_at: string | null;
-  messages: { id: string; author: "staff" | "requester"; body: string; internal: boolean; created_at: string }[];
+  messages: {
+    id: string;
+    author: "staff" | "requester";
+    body: string;
+    internal: boolean;
+    created_at: string;
+    /** Ready images of the message (no URL: the page asks attachmentUrls for 60-second ones). */
+    attachments: TicketAttachment[];
+  }[];
 };
 
-/** The ticket and its thread, oldest message first; null when it does not exist. */
+export type TicketAttachment = { id: string; width: number; height: number };
+
+type AttachmentRow = TicketAttachment & { status: string; created_at: string };
+
+/**
+ * The ticket and its thread, oldest message first, each message with its
+ * ready images (through RLS: the staff select policy on attachments; none
+ * while ATTACHMENTS_ENABLED is off); null when it does not exist.
+ */
 export async function getTicket(session: SupabaseClient, number: string): Promise<TicketDetail | null> {
   if (!TICKET_NUMBER.test(number)) return null;
   const { data, error } = await session
@@ -107,11 +124,27 @@ export async function getTicket(session: SupabaseClient, number: string): Promis
     .select(
       "number, subject, status, source, sender_kind, sender_ref, category, contact_name, contact_email, " +
         "created_at, last_activity_at, resolved_at, closed_at, notify_failed_at, " +
-        "messages (id, author, body, internal, created_at)",
+        "messages (id, author, body, internal, created_at, attachments (id, width, height, status, created_at))",
     )
     .eq("number", number)
     .order("created_at", { referencedTable: "messages", ascending: true })
     .maybeSingle();
   if (error) throw new Error(`ticket read failed: ${error.code}`);
-  return data as TicketDetail | null;
+  if (!data) return null;
+  const ticket = data as unknown as Omit<TicketDetail, "messages"> & {
+    messages: (Omit<TicketDetail["messages"][number], "attachments"> & { attachments: AttachmentRow[] | null })[];
+  };
+  const enabled = attachmentsEnabled();
+  return {
+    ...ticket,
+    messages: ticket.messages.map(({ attachments, ...m }) => ({
+      ...m,
+      attachments: enabled
+        ? (attachments ?? [])
+            .filter((a) => a.status === "ready")
+            .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))
+            .map((a) => ({ id: a.id, width: a.width, height: a.height }))
+        : [],
+    })),
+  };
 }
