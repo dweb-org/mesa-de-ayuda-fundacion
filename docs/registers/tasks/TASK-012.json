@@ -52,5 +52,9 @@
   ],
   "authors": [
     "Claude implementer subagent (attachments Task A4)"
-  ]
+  ],
+  "reviewers": [
+    "sdd-task-review-A4"
+  ],
+  "reviewer": "sdd-task-review-A4"
 }
