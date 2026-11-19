@@ -91,6 +91,30 @@ async function removeQuietly(bucket: string, paths: string[]): Promise<void> {
   }
 }
 
+/**
+ * Removes a clean object that no row keeps: the row stopped being pending
+ * after this confirm stored the object. If the removal fails, the path is
+ * queued in storage_deletions so the drain retries it, because the row may be
+ * gone (its ticket deleted while this confirm ran) and its trigger's queue
+ * entry already drained before the object existed. Safe to queue: confirm only
+ * writes for pending rows and the path is this row's alone, so no ready row
+ * can come to use it.
+ */
+async function discardUnkeptClean(path: string): Promise<void> {
+  try {
+    await removeObjects(CLEAN, [path]);
+    return;
+  } catch (error) {
+    console.error(`attachments: object not removed [${safeErrorCode(error)}]`);
+  }
+  const { error } = await getSupabaseAdmin()
+    .from("storage_deletions")
+    .upsert({ bucket: CLEAN, storage_path: path }, { onConflict: "bucket,storage_path", ignoreDuplicates: true });
+  if (error) {
+    console.error(`attachments: object not queued [${safeErrorCode(new Error(`storage_deletions insert failed: ${error.code}`))}]`);
+  }
+}
+
 /** Checks one pending upload of this link; true when it ends ready. */
 async function confirmOne(link: ActiveLink, id: string, row: { storage_path: string; created_at: string }): Promise<boolean> {
   const quarantine = incomingPath(link.ticketId, id);
@@ -128,8 +152,9 @@ async function confirmOne(link: ActiveLink, id: string, row: { storage_path: str
     throw error;
   }
   if (!marked) {
-    // The row stopped being pending meanwhile (another confirm, or the sweep).
-    await removeQuietly(CLEAN, [row.storage_path]);
+    // The row stopped being pending meanwhile (another confirm, the sweep, or
+    // its ticket was deleted).
+    await discardUnkeptClean(row.storage_path);
     return false;
   }
   await removeQuietly(INCOMING, [quarantine]);

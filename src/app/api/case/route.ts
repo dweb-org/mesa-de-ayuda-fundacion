@@ -1,5 +1,7 @@
 // POST /api/case { number, token }: the sender's case.
-// 200 { subject, status, firstName, messages } for an active link;
+// 200 { subject, status, firstName, attachmentsEnabled, heicEnabled,
+//       messages: [{ author, body, created_at, attachments: [{ id, url, width, height }] }] }
+//     for an active link (attachments are [] while ATTACHMENTS_ENABLED is off);
 // 404 { error: "not_found" } for every invalid one, whatever the reason;
 // 429 { error: "rate_limited" } past 60 reads of the link in an hour.
 // The token arrives in the body (from the page's URL fragment), never a URL.

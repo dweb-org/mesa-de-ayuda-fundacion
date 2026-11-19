@@ -13,6 +13,7 @@ vi.mock("@/server/mail", () => ({ sendMail: vi.fn(async () => {}) }));
 import { POST as postConfirmRoute } from "@/app/api/case/attachments/confirm/route";
 import { POST as postSlotsRoute } from "@/app/api/case/attachments/route";
 import { POST as postReplyRoute } from "@/app/api/case/reply/route";
+import { drainStorageDeletions } from "@/server/attachment-cleanup";
 import { getSupabaseAdmin } from "@/server/supabase-admin";
 import { hashToken } from "@/server/tokens";
 import { SITEVERIFY_URL } from "@/server/turnstile";
@@ -26,8 +27,18 @@ const UUID_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.webp$/;
 
 const realFetch = globalThis.fetch;
 const siteverifyCalls: URLSearchParams[] = [];
+// Storage failure: the next `failCleanDeletes` DELETEs of the clean bucket answer 503.
+let failCleanDeletes = 0;
 const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = input instanceof Request ? input.url : String(input);
+  const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+  if (failCleanDeletes > 0 && method === "DELETE" && url.endsWith("/storage/v1/object/attachments")) {
+    failCleanDeletes -= 1;
+    return new Response(JSON.stringify({ statusCode: "503", error: "Service Unavailable", message: "down" }), {
+      status: 503,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
   if (!url.startsWith("https://challenges.cloudflare.com/")) return realFetch(input, init);
   expect(url).toBe(SITEVERIFY_URL);
   const params = new URLSearchParams(init?.body as URLSearchParams | string);
@@ -182,6 +193,7 @@ beforeEach(() => {
   vi.stubEnv("ATTACHMENTS_ENABLED", "true");
   vi.stubEnv("HEIC_ENABLED", "false");
   siteverifyCalls.length = 0;
+  failCleanDeletes = 0;
 });
 
 afterEach(() => {
@@ -336,6 +348,48 @@ describe("upload, check and confirm", () => {
     const r = await row(slot.id);
     expect(r.status).toBe("pending");
     expect(await objectExists("attachments", r.storage_path)).toBe(false);
+  });
+
+  it("a ticket deleted during confirm, plus a failed removal of the clean object, leaves the clean path queued", async () => {
+    const t = await aTicket();
+    const slot = await oneSlot(t);
+    expect((await put(slot.uploadUrl, jpegBytes, "image/jpeg")).ok).toBe(true);
+    const cleanPath = (await row(slot.id)).storage_path as string;
+    const realRpc = db.rpc.bind(db);
+    const spy = vi.spyOn(db, "rpc").mockImplementation(((fn: string, args?: Record<string, unknown>) => {
+      if (fn !== "attachment_set_result" || args?.p_ready !== true) return realRpc(fn, args);
+      return (async () => {
+        // Meanwhile the ticket is deleted and its queued paths drained (the
+        // clean object did not exist yet), and the next clean removal fails.
+        const { error } = await db.from("tickets").delete().eq("id", t.id);
+        if (error) throw error;
+        const { error: qError } = await db.from("storage_deletions").delete().like("storage_path", `${t.id}/%`);
+        if (qError) throw qError;
+        failCleanDeletes = 1;
+        return realRpc(fn, args);
+      })();
+    }) as typeof db.rpc);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await confirmFor(t, [slot.id])).toEqual({ ready: [], rejected: [slot.id] });
+      expect(logged.mock.calls.map(String)).toEqual(["attachments: object not removed [attachment_storage:unknown]"]);
+    } finally {
+      spy.mockRestore();
+      logged.mockRestore();
+    }
+    // The clean object outlived its row, but the drain will find it.
+    expect(await objectExists("attachments", cleanPath)).toBe(true);
+    const { data: queuedRows, error } = await db
+      .from("storage_deletions")
+      .select("bucket, storage_path")
+      .eq("storage_path", cleanPath);
+    if (error) throw error;
+    expect(queuedRows).toEqual([{ bucket: "attachments", storage_path: cleanPath }]);
+
+    await drainStorageDeletions();
+    expect(await objectExists("attachments", cleanPath)).toBe(false);
+    // The quarantine leftover is the object sweep's (by created_at); remove it here.
+    await db.storage.from("attachments-incoming").remove([`${t.id}/${slot.id}`]);
   });
 
   it("confirm ignores another ticket's id and leaves it untouched", async () => {

@@ -22,6 +22,7 @@ const OPERATIONS = new Set([
   "attachment storage",
   "attachment lookup",
   "storage_deletions lookup",
+  "storage_deletions insert",
   "storage_deletions delete",
   "storage_deletions_failed",
   "attachments_expire",
