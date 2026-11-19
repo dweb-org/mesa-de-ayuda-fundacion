@@ -8,7 +8,7 @@
     "Run tests/integration/attachments-view.test.ts (npm run test:integration)",
     "E2E (RUN-2026-11-18-10): next start with the flags on, then unset; chrome-headless-shell on the case page and the staff ticket view"
   ],
-  "expected_result": "getCase lists only ready, attached images of the ticket's non-internal messages, each URL /object/sign/attachments/ with a JWT exp - iat of 60, served as image/webp; another ticket's, pending, rejected, unattached and internal-note images are never listed; attachmentUrls gives a URL per ready attached image to staff, forbidden to no session and non-staff, not_found for an unknown ticket; two calls give different tokens; flag off: attachmentsEnabled false, every attachments list empty, attachmentUrls not_found, no picker or thumbnail on either screen",
+  "expected_result": "getCase lists only ready, attached images of the ticket's non-internal messages, each URL /object/sign/attachments/ with a JWT exp - iat of 60, served as image/webp; another ticket's, pending, rejected, unattached and internal-note images are never listed; attachmentUrls gives a URL per ready attached image to staff, forbidden to no session and non-staff, not_found for an unknown ticket; two calls give different tokens; flag off: attachmentsEnabled false, every attachments list empty, attachmentUrls not_found, no picker or thumbnail on either screen; a Storage signing failure still returns the case (messages, attachments empty) with a code-only log",
   "priority": "P1",
   "type": "NEGATIVE",
   "automation": "AUTOMATED",

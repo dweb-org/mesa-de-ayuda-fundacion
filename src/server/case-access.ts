@@ -8,6 +8,7 @@ import "server-only";
 // malformed input) takes the same path: hash, one lookup by hash and number,
 // no row. Callers answer all of them with the same 404.
 import { signedViewUrls } from "./attachment-storage";
+import { safeErrorCode } from "./log-codes";
 import { attachmentsEnabled, heicEnabled, mailSendBudgetMs, ownerNotifyAddress } from "./env";
 import { sendMail } from "./mail";
 import { withinBudget } from "./mail-budget";
@@ -120,7 +121,14 @@ async function messageAttachments(ticketId: string, messageIds: string[]): Promi
   // At most 20 rows per ticket. Only images of the listed (non-internal) messages.
   const listed = new Set(messageIds);
   const rows = ((data ?? []) as AttachmentRow[]).filter((r) => listed.has(r.message_id));
-  const urls = await signedViewUrls(rows.map((r) => r.storage_path));
+  let urls: Map<string, string>;
+  try {
+    urls = await signedViewUrls(rows.map((r) => r.storage_path));
+  } catch (error) {
+    // A Storage failure must not hide the case: the messages go out without their images.
+    console.error(`case: attachment URLs not signed [${safeErrorCode(error)}]`);
+    return byMessage;
+  }
   for (const r of rows) {
     const url = urls.get(r.storage_path);
     if (!url) continue;

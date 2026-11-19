@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 vi.mock("@/server/mail", () => ({ sendMail: vi.fn(async () => {}) }));
 
+import * as attachmentStorage from "@/server/attachment-storage";
 import { getCase } from "@/server/case-access";
 import { attachmentUrls } from "@/server/staff";
 import { getTicket } from "@/server/staff-queries";
@@ -191,6 +192,34 @@ describe("sender's case view", () => {
     const view = await getCase(t.number, t.token);
     expect(view!.messages.flatMap((m) => m.attachments.map((a) => a.id))).toEqual([listed]);
     expect(view!.messages).toHaveLength(2);
+  });
+
+  it("a Storage signing failure still returns the case: messages without images, a code-only log", async () => {
+    const t = await aTicket();
+    const id = await anAttachment(t);
+    const sign = vi
+      .spyOn(attachmentStorage, "signedViewUrls")
+      .mockRejectedValueOnce(new Error("attachment storage failed: 503"));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const view = await getCase(t.number, t.token);
+      expect(sign).toHaveBeenCalledTimes(1);
+      expect(view?.attachmentsEnabled).toBe(true);
+      expect(view!.messages.map((m) => m.body)).toEqual(["Mensaje inicial", "Respuesta"]);
+      for (const m of view!.messages) expect(m.attachments).toEqual([]);
+      const lines = logged.mock.calls.map((c) => c.join(" "));
+      expect(lines).toEqual(["case: attachment URLs not signed [attachment_storage:unknown]"]);
+      for (const line of lines) {
+        expect(line).not.toContain(t.token);
+        expect(line).not.toContain(id);
+        expect(line).not.toContain(t.id);
+      }
+    } finally {
+      sign.mockRestore();
+      logged.mockRestore();
+    }
+    // The next read signs again.
+    expect((await getCase(t.number, t.token))!.messages[0].attachments.map((a) => a.id)).toEqual([id]);
   });
 
   it("the stored file is served as image/webp", async () => {

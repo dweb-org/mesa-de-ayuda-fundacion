@@ -50,7 +50,7 @@ Picker and states (screen 4, mobile first):
 
 Thumbnails and the full-size view (screens 3 and 4):
 
-- Under each message, a grid of 96 px (112 px from `sm`) square thumbnail buttons, each an `<img>` with alt "Imagen adjunta N de M" (never inline HTML, never `next/image`, `referrerPolicy="no-referrer"`). Activating one opens the image Dialog: title "Imagen adjunta N de M", the image at full size within the viewport, "Cerrar" button; focus moves into it, is trapped, Esc or "Cerrar" closes it, and focus returns to the thumbnail. While the URL is loading: "Cargando la imagen…"; if it fails: "No pudimos mostrar la imagen. Ciérrala y vuelve a abrirla."
+- Under each message, a grid of 96 px (112 px from `sm`) square thumbnail buttons, each an `<img>` with alt "Imagen adjunta N de M" (never inline HTML, never `next/image`, `referrerPolicy="no-referrer"`), loaded at once rather than lazily, because a URL lasts 60 s and a lazy thumbnail scrolled to later would request an expired one (at most 20 per ticket). Activating one opens the image Dialog: title "Imagen adjunta N de M", the image at full size within the viewport, "Cerrar" button; focus moves into it, is trapped, Esc or "Cerrar" closes it, and focus returns to the thumbnail. While the URL is loading: "Cargando la imagen…"; if it fails: "No pudimos mostrar la imagen. Ciérrala y vuelve a abrirla."
 - URLs last 60 seconds. The ticket view asks `attachmentUrls` when a message's thumbnails mount and again when an image is opened. The case page re-reads the case quietly before opening an image when its URLs are older than 45 seconds.
 
 Screens 5–7 are built by the two PHP sites in their own style (the second plan). The help desk builds screens 1–4 and the email templates 8–10.

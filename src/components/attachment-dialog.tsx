@@ -110,7 +110,7 @@ export function AttachmentGallery({
                     alt={alt}
                     width={image.width}
                     height={image.height}
-                    loading="lazy"
+                    // Not lazy: a URL lasts 60 s, so a thumbnail must load now, not when scrolled to later (≤ 20 per ticket).
                     referrerPolicy="no-referrer"
                     className="size-full object-cover"
                   />
