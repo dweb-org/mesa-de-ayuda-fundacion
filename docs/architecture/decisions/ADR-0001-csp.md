@@ -51,3 +51,4 @@ Rules for later work: no new script origin, inline handler or HTML rendering of 
 |---|---|---|
 | 2026-11-18 | PROPOSED | Claude (agent) |
 | 2026-11-18 | ACCEPTED | Karina Vargas Rios (owner) |
+| 2026-11-18 | ACCEPTED, amended: `img-src` gains the Supabase Storage origin for photo attachments (Consequences, "Photo attachments"; attachments A3, TASK-011). Made under addendum §5.3 ("the CSP `img-src` gains the Supabase Storage origin") and approval APR-002. The owner's acknowledgement of this amendment is **pending**; until it is recorded here, she may acknowledge it or have the line reverted | Claude (agent) |

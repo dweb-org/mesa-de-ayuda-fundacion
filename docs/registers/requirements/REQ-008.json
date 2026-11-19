@@ -4,7 +4,7 @@
   "name": "Photo attachments",
   "description": "A sender attaches up to 3 images to a reply; images are re-encoded to WebP on the server and shown to staff through short-lived signed URLs (addendum 5)",
   "priority": "P2",
-  "work_status": "IN_PROGRESS",
+  "work_status": "IMPLEMENTED_UNVERIFIED",
   "test_case_ids": [
     "TC-018",
     "TC-019",
