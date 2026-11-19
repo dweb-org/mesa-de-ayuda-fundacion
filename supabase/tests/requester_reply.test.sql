@@ -2,11 +2,11 @@ begin;
 select plan(13);
 
 select is(
-  (select bool_or(has_function_privilege(r, 'public.requester_reply(uuid, text, public.ticket_status)', 'execute'))
+  (select bool_or(has_function_privilege(r, 'public.requester_reply(uuid, text, public.ticket_status, uuid[])', 'execute'))
    from unnest(array['public', 'anon', 'authenticated']) r),
   false, 'PUBLIC, anon and authenticated cannot execute requester_reply');
 select is(
-  (select prosecdef from pg_proc where oid = 'public.requester_reply(uuid, text, public.ticket_status)'::regprocedure),
+  (select prosecdef from pg_proc where oid = 'public.requester_reply(uuid, text, public.ticket_status, uuid[])'::regprocedure),
   false, 'requester_reply is not SECURITY DEFINER');
 
 insert into public.tickets (id, number, source, sender_kind, sender_ref, contact_name, contact_email, category, subject, status, resolved_at, last_activity_at)
