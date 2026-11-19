@@ -20,6 +20,9 @@ import { hashToken } from "./tokens";
 export const CASE_LIMITS = {
   read: { limit: 60, windowSeconds: 3600 },
   reply: { limit: 10, windowSeconds: 3600 },
+  // Photo attachments (addendum §5.2): slot requests and confirm calls per link.
+  attach: { limit: 10, windowSeconds: 3600 },
+  confirm: { limit: 10, windowSeconds: 3600 },
 } as const;
 
 export { REQUESTER_REPLY_MAX as REPLY_MAX } from "@/lib/ticket-labels";
@@ -35,7 +38,7 @@ export type CaseMessage = { author: "staff" | "requester"; body: string; created
 export type CaseView = { subject: string; status: TicketStatus; firstName: string; messages: CaseMessage[] };
 export type ReplyResult = "ok" | "refused" | "not_found" | "rate_limited";
 
-type ActiveLink = {
+export type ActiveLink = {
   linkId: string;
   ticketId: string;
   status: TicketStatus;
@@ -52,7 +55,7 @@ const asInput = (value: unknown, max: number): string =>
   typeof value === "string" && value.length <= max ? value : "";
 
 /** The active link for this number and token, or null. Always hashes and looks up. */
-async function findActiveLink(number: unknown, token: unknown): Promise<ActiveLink | null> {
+export async function findActiveLink(number: unknown, token: unknown): Promise<ActiveLink | null> {
   const hash = hashToken(asInput(token, MAX_TOKEN));
   const { data, error } = await getSupabaseAdmin()
     .from("case_links")
@@ -111,13 +114,21 @@ export async function getCase(number: unknown, token: unknown): Promise<CaseView
 }
 
 /**
- * A sender's reply. The caller has already checked Turnstile and the body
- * (1–5000 characters). Order: link (not_found), per-link limit (rate_limited),
- * status rule (refused for closed), then one transaction that stores the
- * message, applies the status and audits it. The owner is notified after
- * commit with the number and source only; a failed notice never undoes the reply.
+ * A sender's reply, with up to 3 attachment ids (ready images of this ticket
+ * and link). The caller has already checked Turnstile, the body (at most 5000
+ * characters; blank only with ids) and the shape of the ids. Order: link
+ * (not_found), per-link limit (rate_limited), status rule (refused for closed),
+ * then one transaction that stores the message, links the images, applies the
+ * status and audits it; it answers invalid_attachments or invalid_body and
+ * stores nothing when the ids or the body do not hold. The owner is notified
+ * after commit with the number and source only; a failed notice never undoes the reply.
  */
-export async function requesterReply(number: unknown, token: unknown, body: string): Promise<ReplyResult> {
+export async function requesterReply(
+  number: unknown,
+  token: unknown,
+  body: string,
+  attachmentIds: string[] = [],
+): Promise<ReplyResult | "invalid_attachments" | "invalid_body"> {
   const link = await findActiveLink(number, token);
   if (!link) return "not_found";
   const { reply } = CASE_LIMITS;
@@ -131,11 +142,14 @@ export async function requesterReply(number: unknown, token: unknown, body: stri
     p_link_id: link.linkId,
     p_body: body,
     p_status: next,
+    p_attachment_ids: attachmentIds,
   });
   if (error) throw new Error(`requester_reply failed: ${error.code}`);
   if (data === null) return "not_found";
-  const result = data as { result: "closed" } | { result: "ok"; number: string; source: Source };
-  if (result.result === "closed") return "refused";
+  const result = data as
+    | { result: "closed" | "invalid_attachments" | "invalid_body" }
+    | { result: "ok"; number: string; source: Source };
+  if (result.result !== "ok") return result.result === "closed" ? "refused" : result.result;
 
   try {
     await withinBudget(mailSendBudgetMs(), async () => {

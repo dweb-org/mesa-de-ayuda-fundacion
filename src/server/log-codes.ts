@@ -17,6 +17,10 @@ const OPERATIONS = new Set([
   "case link lookup",
   "case messages lookup",
   "requester_reply",
+  "attachments_create_slots",
+  "attachment_set_result",
+  "attachment storage",
+  "attachment lookup",
 ]);
 
 /** A Postgres SQLSTATE (five characters) or a PostgREST code (PGRST + digits). */
@@ -37,6 +41,9 @@ const FIELDS = new Set([
   "number",
   "status",
   "body",
+  "count",
+  "ids",
+  "attachmentIds",
 ]);
 
 function zodPaths(error: z.core.$ZodError): string {

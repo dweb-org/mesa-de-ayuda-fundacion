@@ -29,3 +29,16 @@ export async function readJsonObject(request: Request): Promise<Record<string, u
     return null;
   }
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * `value` as a list of `min` to `max` distinct UUIDs, lower-cased, or null for
+ * any other shape (attachment ids of the confirm and reply routes).
+ */
+export function distinctUuids(value: unknown, min: number, max: number): string[] | null {
+  if (!Array.isArray(value) || value.length < min || value.length > max) return null;
+  if (!value.every((id) => typeof id === "string" && UUID.test(id))) return null;
+  const ids = (value as string[]).map((id) => id.toLowerCase());
+  return new Set(ids).size === ids.length ? ids : null;
+}

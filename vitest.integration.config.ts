@@ -52,6 +52,8 @@ export default defineConfig({
       OWNER_NOTIFY_EMAIL: "owner@example.org",
       SUPPORT_SECRET_RECLUTAMIENTO: "test-secret-reclutamiento",
       SUPPORT_SECRET_VOLUNTARIADO: "test-secret-voluntariado",
+      // Photo attachments are on for the integration tests; TURNSTILE_SECRET is set per test.
+      ATTACHMENTS_ENABLED: "true",
     },
   },
 });

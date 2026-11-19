@@ -1,4 +1,4 @@
-// The five routes' 500 paths log a safe, allow-listed code (the DB error code
+// The case, intake, cron and attachment routes' 500 paths log a safe, allow-listed code (the DB error code
 // a server module put in its message, the field paths of a ZodError, or a
 // PostgREST code), never a submitted value, a token or personal data.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,10 +21,16 @@ vi.mock("@/server/case-access", async (importOriginal) => ({
   getCase: vi.fn(async () => fail()),
   requesterReply: vi.fn(async () => fail()),
 }));
+vi.mock("@/server/attachments", () => ({
+  requestUploadSlots: vi.fn(async () => fail()),
+  confirmUploads: vi.fn(async () => fail()),
+}));
 vi.mock("@/server/turnstile", () => ({ verifyTurnstile: vi.fn(async () => true) }));
 vi.mock("@/server/housekeeping", () => ({ runHousekeeping: vi.fn(async () => fail()) }));
 vi.mock("next/server", () => ({ after: vi.fn() }));
 
+import { POST as postConfirm } from "@/app/api/case/attachments/confirm/route";
+import { POST as postSlots } from "@/app/api/case/attachments/route";
 import { POST as postReply } from "@/app/api/case/reply/route";
 import { POST as postCase } from "@/app/api/case/route";
 import { GET as getCron } from "@/app/api/cron/daily/route";
@@ -121,6 +127,36 @@ describe("500 logs name a safe code and no submitted value", () => {
     await expectLogged(await postReply(post("/api/case/reply", body)), "requester_reply:40001", [TOKEN, PERSONAL.message]);
   });
 
+  it("attachment slots: the RPC's code, never the token", async () => {
+    vi.stubEnv("ATTACHMENTS_ENABLED", "true");
+    forced.error = new Error("attachments_create_slots failed: 40001");
+    const body = { number: "SOP-000001", token: TOKEN, count: 2, turnstileToken: "ok" };
+    await expectLogged(await postSlots(post("/api/case/attachments", body)), "attachments_create_slots:40001", [TOKEN]);
+  });
+
+  it("attachment confirm: a Storage status as unknown, never an id or the token", async () => {
+    vi.stubEnv("ATTACHMENTS_ENABLED", "true");
+    const id = "6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5d";
+    forced.error = new Error("attachment storage failed: 500");
+    const body = { number: "SOP-000001", token: TOKEN, ids: [id] };
+    await expectLogged(await postConfirm(post("/api/case/attachments/confirm", body)), "attachment_storage:unknown", [
+      TOKEN,
+      id,
+    ]);
+  });
+
+  it("case reply with attachment ids: the RPC's code, never an id, the text or the token", async () => {
+    vi.stubEnv("ATTACHMENTS_ENABLED", "true");
+    const id = "6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5e";
+    forced.error = new Error("requester_reply failed: 40001");
+    const body = { number: "SOP-000001", token: TOKEN, body: PERSONAL.message, turnstileToken: "ok", attachmentIds: [id] };
+    await expectLogged(await postReply(post("/api/case/reply", body)), "requester_reply:40001", [
+      TOKEN,
+      PERSONAL.message,
+      id,
+    ]);
+  });
+
   it("cron: a PostgREST error's code, never its message or details", async () => {
     forced.error = Object.assign(new Error(`duplicate key ${PERSONAL.email}`), {
       code: "23505",
@@ -149,6 +185,12 @@ describe("safeErrorCode", () => {
     expect(safeErrorCode({ code: "not a code" })).toBe("unexpected");
     expect(safeErrorCode("ana@example.org")).toBe("unexpected");
     expect(safeErrorCode(z.url().safeParse("x").error)).toBe("invalid");
+    expect(safeErrorCode(new Error("attachments_create_slots failed: 40001"))).toBe("attachments_create_slots:40001");
+    expect(safeErrorCode(new Error("attachment_set_result failed: 22023"))).toBe("attachment_set_result:22023");
+    expect(safeErrorCode(new Error("attachment lookup failed: PGRST116"))).toBe("attachment_lookup:PGRST116");
+    expect(safeErrorCode(new Error("attachment storage failed: 413"))).toBe("attachment_storage:unknown");
+    const fields = z.object({ count: z.number(), ids: z.array(z.uuid()), attachmentIds: z.array(z.uuid()) }).safeParse({});
+    expect(safeErrorCode(fields.error)).toBe("invalid:count,ids,attachmentIds");
   });
 
   it("drops ZodError paths that are not plain field names", () => {
