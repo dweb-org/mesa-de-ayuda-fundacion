@@ -13,7 +13,7 @@ import { getSupabaseAdmin } from "./supabase-admin";
 /** Paths per row-delete request, so the filter stays well inside a URL's length. */
 const DELETE_CHUNK = 50;
 
-type Queued = { bucket: string; storage_path: string };
+type Queued = { bucket: string; storage_path: string; attempts: number };
 
 async function forget(bucket: string, paths: string[]): Promise<void> {
   for (let i = 0; i < paths.length; i += DELETE_CHUNK) {
@@ -31,35 +31,74 @@ async function countFailed(bucket: string, paths: string[]): Promise<void> {
   if (error) throw new Error(`storage_deletions_failed failed: ${error.code}`);
 }
 
+/** Removes `paths` in one Storage call; null when it succeeded, else the error. */
+async function removeAll(bucket: string, paths: string[]): Promise<unknown> {
+  try {
+    await removeObjects(bucket, paths);
+    return null;
+  } catch (error) {
+    return error ?? new Error("attachment storage failed: unknown");
+  }
+}
+
 /**
- * Deletes up to `limit` queued objects, oldest first, with one Storage call
- * per bucket. Returns how many were deleted and how many rows remain queued.
- * A missing object counts as deleted (Storage reports no error for it).
+ * Deletes up to `limit` queued objects and returns how many were deleted and
+ * how many rows remain queued. Rows that have failed least go first (then the
+ * oldest), so paths that keep failing cannot hold back fresh ones. Per bucket,
+ * fresh rows (no failed attempt) are removed in one Storage call and
+ * previously failed rows in another. When that second call fails while Storage
+ * is answering (the fresh call, if any, succeeded), each of its paths is tried
+ * alone, so one path that keeps failing cannot block the others. A path that
+ * still fails gets one more attempt and stays queued. A missing object counts
+ * as deleted (Storage reports no error for it).
  */
 export async function drainStorageDeletions(limit = 500): Promise<{ deleted: number; pending: number }> {
   const db = getSupabaseAdmin();
   const { data, error } = await db
     .from("storage_deletions")
-    .select("bucket, storage_path")
+    .select("bucket, storage_path, attempts")
+    .order("attempts")
     .order("requested_at")
     .order("bucket")
     .order("storage_path")
     .limit(limit);
   if (error) throw new Error(`storage_deletions lookup failed: ${error.code}`);
+  const rows = (data ?? []) as Queued[];
 
   let deleted = 0;
   for (const bucket of [CLEAN, INCOMING]) {
-    const paths = ((data ?? []) as Queued[]).filter((r) => r.bucket === bucket).map((r) => r.storage_path);
-    if (paths.length === 0) continue;
-    try {
-      await removeObjects(bucket, paths);
-    } catch (removeError) {
-      console.error(`cleanup: ${paths.length} files not removed from ${bucket} [${safeErrorCode(removeError)}]`);
-      await countFailed(bucket, paths);
-      continue;
+    const inBucket = rows.filter((r) => r.bucket === bucket);
+    const fresh = inBucket.filter((r) => r.attempts === 0).map((r) => r.storage_path);
+    const retried = inBucket.filter((r) => r.attempts > 0).map((r) => r.storage_path);
+    const removed: string[] = [];
+    const failed: string[] = [];
+    let lastError: unknown = null;
+    const attempt = async (paths: string[]): Promise<boolean> => {
+      const removeError = await removeAll(bucket, paths);
+      if (removeError) lastError = removeError;
+      (removeError ? failed : removed).push(...paths);
+      return !removeError;
+    };
+
+    const storageUp = fresh.length === 0 || (await attempt(fresh));
+    if (retried.length > 0) {
+      const groupError = await removeAll(bucket, retried);
+      if (!groupError) {
+        removed.push(...retried);
+      } else if (storageUp && retried.length > 1) {
+        for (const path of retried) await attempt([path]);
+      } else {
+        lastError = groupError;
+        failed.push(...retried);
+      }
     }
-    await forget(bucket, paths);
-    deleted += paths.length;
+
+    if (failed.length > 0) {
+      console.error(`cleanup: ${failed.length} files not removed from ${bucket} [${safeErrorCode(lastError)}]`);
+      await countFailed(bucket, failed);
+    }
+    await forget(bucket, removed);
+    deleted += removed.length;
   }
 
   const { count, error: countError } = await db

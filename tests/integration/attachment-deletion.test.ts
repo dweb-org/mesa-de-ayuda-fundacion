@@ -50,10 +50,21 @@ const jpeg = await sharp({ create: { width: 20, height: 20, channels: 3, backgro
 const realFetch = globalThis.fetch;
 let failCleanDeletes = 0;
 let failedCalls = 0;
+// A path whose every removal fails: any clean-bucket DELETE naming it answers 500.
+let poisonPath: string | null = null;
+let poisonCalls = 0;
 const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = input instanceof Request ? input.url : String(input);
   const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
-  if (failCleanDeletes > 0 && method === "DELETE" && url.endsWith("/storage/v1/object/attachments")) {
+  const isCleanDelete = method === "DELETE" && url.endsWith("/storage/v1/object/attachments");
+  if (isCleanDelete && poisonPath && String(init?.body ?? "").includes(poisonPath)) {
+    poisonCalls += 1;
+    return new Response(JSON.stringify({ statusCode: "500", error: "Internal", message: "fails" }), {
+      status: 500,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+  if (failCleanDeletes > 0 && isCleanDelete) {
     failCleanDeletes -= 1;
     failedCalls += 1;
     return new Response(JSON.stringify({ statusCode: "503", error: "Service Unavailable", message: "down" }), {
@@ -250,6 +261,8 @@ beforeAll(async () => {
 beforeEach(async () => {
   failCleanDeletes = 0;
   failedCalls = 0;
+  poisonPath = null;
+  poisonCalls = 0;
   pending.length = 0;
   vi.unstubAllEnvs();
   vi.stubEnv("ATTACHMENTS_ENABLED", "true");
@@ -363,6 +376,71 @@ describe("Storage failures", () => {
     if (error) throw error;
     expect(await drainStorageDeletions()).toEqual({ deleted: 1, pending: 0 });
     expect(await queuedRow(missing)).toBeNull();
+  });
+});
+
+describe("draining a large or stuck queue (fix round 1)", () => {
+  async function storedClean(): Promise<string> {
+    const path = `${randomUUID()}/${randomUUID()}.webp`;
+    const { error } = await db.storage.from("attachments").upload(path, webp, { contentType: "image/webp" });
+    if (error) throw error;
+    return path;
+  }
+
+  it("one cron run deletes more than 500 queued paths", async () => {
+    const real = [await storedClean(), await storedClean()];
+    // 1200 queued paths: 1198 whose objects are already gone, plus 2 real objects queued last.
+    const old = new Date(Date.now() - DAY).toISOString();
+    const rows = Array.from({ length: 1198 }, () => ({
+      bucket: "attachments",
+      storage_path: `${randomUUID()}/${randomUUID()}.webp`,
+      requested_at: old,
+    }));
+    for (let i = 0; i < rows.length; i += 400) {
+      const { error } = await db.from("storage_deletions").insert(rows.slice(i, i + 400));
+      if (error) throw error;
+    }
+    const { error } = await db.from("storage_deletions").insert(real.map((p) => ({ bucket: "attachments", storage_path: p })));
+    if (error) throw error;
+
+    const summary = await runHousekeeping(new Date());
+
+    expect(summary.files_deleted).toBe(1200);
+    expect(summary.files_pending).toBe(0);
+    for (const path of real) expect(await objectExists("attachments", path)).toBe(false);
+  });
+
+  it("a path that keeps failing does not hold back other paths of its bucket", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    poisonPath = `${randomUUID()}/${randomUUID()}.webp`;
+    const earlierFailure = await storedClean();
+    const fresh = await storedClean();
+    const old = new Date(Date.now() - DAY).toISOString();
+    const { error } = await db.from("storage_deletions").insert([
+      { bucket: "attachments", storage_path: poisonPath, attempts: 3, requested_at: old },
+      { bucket: "attachments", storage_path: earlierFailure, attempts: 1, requested_at: old },
+      { bucket: "attachments", storage_path: fresh, attempts: 0, requested_at: new Date().toISOString() },
+    ]);
+    if (error) throw error;
+
+    const summary = await runHousekeeping(new Date());
+
+    expect(poisonCalls).toBeGreaterThanOrEqual(1);
+    expect(summary.files_deleted).toBe(2);
+    expect(summary.files_pending).toBe(1);
+    expect(await objectExists("attachments", fresh)).toBe(false);
+    expect(await objectExists("attachments", earlierFailure)).toBe(false);
+    expect(await queuedRow(fresh)).toBeNull();
+    expect(await queuedRow(earlierFailure)).toBeNull();
+    const stuck = await queuedRow(poisonPath);
+    expect(stuck?.attempts).toBeGreaterThan(3);
+    // Logs: bucket, count and code only.
+    for (const line of logged.mock.calls.map((c) => c.join(" "))) {
+      expect(line).toMatch(/^cleanup: 1 files not removed from attachments \[attachment_storage:unknown\]$/);
+    }
+
+    poisonPath = null;
+    await drainStorageDeletions();
   });
 });
 

@@ -12,6 +12,14 @@ import { autoCloseDue, retentionDue, type TicketStatus } from "./status";
 
 const PAGE = 500;
 const BATCH = 100;
+/** Queued file paths per drain; the cron drains batch after batch (addendum §5.4: files gone within a day). */
+const FILE_BATCH = 500;
+/**
+ * No new file batch starts after this much of the run: the cron route's
+ * maxDuration is 60 s, and one batch (one or two Storage calls per bucket and
+ * the row deletes) takes seconds, which leaves a margin.
+ */
+const FILES_BUDGET_MS = 40_000;
 
 type Row = {
   id: string;
@@ -60,6 +68,7 @@ async function rpcCount(name: string, args: Record<string, unknown>): Promise<nu
 }
 
 export async function runHousekeeping(now: Date): Promise<HousekeepingResult> {
+  const startedAt = Date.now();
   // Retention first: a stale ticket is deleted, not closed (closing would restart its clock).
   // Coarse database filter (a month inside the 12-month rule); retentionDue decides.
   const cutoff = new Date(now);
@@ -88,7 +97,16 @@ export async function runHousekeeping(now: Date): Promise<HousekeepingResult> {
   // delete every queued object (this run's, and earlier failures; addendum §5.4).
   // Runs whether or not ATTACHMENTS_ENABLED is on.
   await sweepAttachments(now);
-  const { deleted: files_deleted, pending: files_pending } = await drainStorageDeletions();
+  let files_deleted = 0;
+  let files_pending: number;
+  for (;;) {
+    const batch = await drainStorageDeletions(FILE_BATCH);
+    files_deleted += batch.deleted;
+    files_pending = batch.pending;
+    // Stop when the queue is empty, a batch made no progress (Storage failing;
+    // the next run retries), or the time budget is spent.
+    if (batch.pending === 0 || batch.deleted === 0 || Date.now() - startedAt >= FILES_BUDGET_MS) break;
+  }
 
   const result = { closed, deleted, pruned, files_deleted, files_pending };
   const { error } = await getSupabaseAdmin()

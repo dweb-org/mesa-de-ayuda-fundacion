@@ -9,6 +9,10 @@ import { timingSafeEqual } from "node:crypto";
 import { runHousekeeping } from "@/server/housekeeping";
 import { safeErrorCode } from "@/server/log-codes";
 
+// Explicit, not the platform default: runHousekeeping stops starting file
+// batches after FILES_BUDGET_MS (40 s), leaving a margin under this limit.
+export const maxDuration = 60;
+
 const HEADERS = { "Cache-Control": "no-store" };
 const reply = (status: number, body: unknown): Response => Response.json(body, { status, headers: HEADERS });
 
