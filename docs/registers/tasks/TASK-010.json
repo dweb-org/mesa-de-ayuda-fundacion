@@ -1,0 +1,84 @@
+{
+  "id": "TASK-010",
+  "title": "Attachments: upload, check and attach",
+  "objective": "Plan docs/superpowers/plans/2026-11-18-help-desk-attachments.md, Task A2",
+  "type": "FEATURE",
+  "priority": "P2",
+  "complexity": "HIGH",
+  "effort": "L",
+  "work_status": "IMPLEMENTED_UNVERIFIED",
+  "proposed_solution": "Slot route issuing signed upload URLs into the quarantine bucket; confirm route that checks size and magic number, re-encodes with sharp to metadata-free WebP (HEIC through libheif-js in a time-limited worker, behind HEIC_ENABLED) and stores it in the clean bucket; requester_reply links ready ids; all behind ATTACHMENTS_ENABLED",
+  "acceptance_criteria": [
+    "Both routes answer 404 while ATTACHMENTS_ENABLED is off; the reply refuses attachmentIds",
+    "Only freshly encoded WebP without EXIF, GPS, XMP or ICC reaches the attachments bucket; disguised, oversize and undecodable files are rejected and leave no object",
+    "Another ticket's or link's id, or a pending one, is refused at confirm and at reply",
+    "3 per message, 20 per ticket, 10 slot requests and 10 confirms per link per hour; closed case 409",
+    "HEIC is refused as type while HEIC_ENABLED is off; with it on, it is decoded in a worker (primary image, 50 MP cap, 10 s) and HEIC bytes never reach sharp",
+    "An image-only reply is stored with body ''; an empty reply without images, and empty staff or intake messages, are still refused"
+  ],
+  "affected_files": [
+    "package.json",
+    "package-lock.json",
+    "next.config.ts",
+    ".env.example",
+    "src/lib/attachment-rules.ts",
+    "src/server/env.ts",
+    "src/server/image-check.ts",
+    "src/server/image-rejected.ts",
+    "src/server/heic-decode.ts",
+    "src/server/heic-worker.ts",
+    "src/types/libheif-js.d.ts",
+    "src/server/attachment-storage.ts",
+    "src/server/attachments.ts",
+    "src/server/case-access.ts",
+    "src/server/case-http.ts",
+    "src/server/log-codes.ts",
+    "src/app/api/case/attachments/route.ts",
+    "src/app/api/case/attachments/confirm/route.ts",
+    "src/app/api/case/reply/route.ts",
+    "supabase/migrations/20261118000015_attachment_rpcs.sql",
+    "supabase/tests/attachment_rpc.test.sql",
+    "supabase/tests/requester_reply.test.sql",
+    "tests/fixtures/images.ts",
+    "tests/fixtures/heic/gps-64x48.heic",
+    "tests/fixtures/heic/primary-second.heic",
+    "tests/fixtures/heic/README.md",
+    "tests/unit/image-check.test.ts",
+    "tests/unit/heic-decode.test.ts",
+    "tests/unit/env.test.ts",
+    "tests/unit/route-error-logs.test.ts",
+    "tests/integration/attachments.test.ts",
+    "vitest.integration.config.ts",
+    "docs/design/api-contract.md",
+    "docs/design/interface-spec.md",
+    "docs/security/threat-model.md",
+    "docs/registers/dependencies/DEP-sharp.json",
+    "docs/registers/dependencies/DEP-libheif-js.json"
+  ],
+  "approval_id": "APR-002",
+  "requirement_ids": [
+    "REQ-008"
+  ],
+  "depends_on": [
+    "TASK-009"
+  ],
+  "tests": [
+    "tests/unit/image-check.test.ts",
+    "tests/unit/heic-decode.test.ts",
+    "tests/unit/env.test.ts",
+    "tests/unit/route-error-logs.test.ts",
+    "tests/integration/attachments.test.ts",
+    "supabase/tests/attachment_rpc.test.sql"
+  ],
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-09.txt",
+      "environment": "local",
+      "description": "npm run check, npm run test:integration (94 tests), npx supabase@3.1.0 test db (172 tests) passed; next build + next start E2E with the flags on: JPEG from the case page ready as WebP, no CSP violation; HEIC ready; malformed HEIC rejected"
+    }
+  ],
+  "authors": [
+    "Claude implementer subagent (attachments Task A2)"
+  ]
+}

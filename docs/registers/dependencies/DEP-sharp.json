@@ -1,0 +1,31 @@
+{
+  "id": "DEP-sharp",
+  "package": "sharp",
+  "ecosystem": "npm",
+  "manifest": "package.json",
+  "version": "0.35.5",
+  "dependency_type": "runtime",
+  "need": "Re-encodes every uploaded attachment to a fresh WebP with no metadata (addendum §5.7, §5.2 step 3): src/server/image-check.ts checks sharp's detected format against the magic number, caps input at 50 MP, resizes to at most 2000 px and drops EXIF, GPS, XMP and ICC. It was already installed as next's optionalDependency; it is now a direct dependency pinned to next 16.4.6's own version, so npm ls sharp shows one deduped copy (two libvips versions in one tree cause ERR_DLOPEN_FAILED, lovell/sharp#4567). HEIC bytes are never passed to it (Global Constraints 'HEIC decode'). Licence policy (SEC-SUPPLY-010): Apache-2.0 is on the allow list; the bundled libvips (LGPL-3.0-or-later, the @img/sharp-libvips-* records) is covered by the owner's licence judgement of 2026-11-18: hosted service, not conveyed to users, unmodified, loaded as a separate shared library, server-only.",
+  "alternatives": [
+    "None already in the tree: Jimp (pure JavaScript) has no WebP encoder",
+    "Supabase image transformation API: on paid plans only, and it transforms on read; the untrusted original would stay stored and served",
+    "Storing the original upload: keeps GPS and other metadata and any appended payload (Review Focus 1 and 2)"
+  ],
+  "licence": "Apache-2.0",
+  "maintenance": {
+    "last_release": "2026-09-27",
+    "maintainers": 1,
+    "note": "Published by lovell (the author); repository github.com/lovell/sharp. Actively released. Pinned exact (0.35.5) to match next 16.4.6."
+  },
+  "vulnerabilities": {
+    "checked_at": "2026-11-18",
+    "tool": "npm audit --omit=dev",
+    "known": [],
+    "note": "npm audit --omit=dev: found 0 vulnerabilities. The full audit's only advisory remains the moderate minimatch one (GHSA-g3hv-75wg-m249) through shadcn's @ts-morph/common, recorded in DEP-cn."
+  },
+  "recorded_at": "2026-11-18",
+  "recorded_by": "Claude (agent), attachments A2",
+  "task_ids": [
+    "TASK-010"
+  ]
+}

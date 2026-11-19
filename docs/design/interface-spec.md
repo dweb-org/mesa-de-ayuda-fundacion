@@ -33,6 +33,14 @@ Each screen uses only the operations of plan Tasks 3–5. Every screen has the s
 | 9 | Email "Tienes una respuesta en tu caso SOP-000123" | One line saying there is an answer, and a "Ver tu caso" button. **Never the answer text.** The mockup's filler text is replaced by this | — |
 | 10 | Owner notification | "Nuevo caso SOP-000123 (Reclutamiento)" or "Nueva respuesta en SOP-000123 (Reclutamiento|Voluntariado)". No name, email or case text | — |
 
+**Photo attachments on screen 4 (addendum §5.5; v1.1, only while `ATTACHMENTS_ENABLED` is `true`).** The server side is built (`docs/design/api-contract.md` §3.2–3.4); the picker, previews and thumbnails are built in attachments Task A3. A reply needs text or at least one image: with an image, the text may be left empty. Copy:
+
+- button "Adjuntar imágenes";
+- hint, which depends on `HEIC_ENABLED` (owner decision 2026-11-18): off (the default) "Hasta 3 imágenes (JPG, PNG o WebP), máximo 8 MB cada una"; on "Hasta 3 imágenes (JPG, PNG, WebP o HEIC), máximo 8 MB cada una";
+- "Quitar" on each preview; an upload progress state;
+- "No pudimos usar esta imagen" (confirm listed it in `rejected`), "Ya alcanzaste el máximo de imágenes" (409 `limit`), and the existing "Espera un momento antes de volver a enviar" (429);
+- alt text "Imagen adjunta N de M".
+
 Screens 5–7 are built by the two PHP sites in their own style (the second plan). The help desk builds screens 1–4 and the email templates 8–10.
 
 ## 4. Components (shadcn/ui, style radix-nova)

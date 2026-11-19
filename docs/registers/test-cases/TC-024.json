@@ -1,0 +1,26 @@
+{
+  "id": "TC-024",
+  "requirement_ids": [
+    "REQ-008"
+  ],
+  "scenario": "ATTACHMENTS_ENABLED off: both attachment routes answer 404 before Turnstile; the reply refuses a non-empty attachmentIds (422) and still takes a reply without it",
+  "steps": [
+    "Run tests/integration/attachments.test.ts: the two 'flag off' tests",
+    "Run tests/unit/env.test.ts: attachmentsEnabled and heicEnabled are true only for the exact string 'true'"
+  ],
+  "expected_result": "404 { error: not_found } from both routes with no siteverify call and no row; reply with attachmentIds 422 fields attachmentIds and the image not linked; reply without them 200",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "integration",
+  "result": "PASSED",
+  "run_id": "RUN-2026-11-18-09",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-09.txt",
+      "environment": "local",
+      "description": "npm run test:integration and npm test (env.test.ts) passed"
+    }
+  ]
+}

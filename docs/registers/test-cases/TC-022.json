@@ -1,0 +1,26 @@
+{
+  "id": "TC-022",
+  "requirement_ids": [
+    "REQ-008"
+  ],
+  "scenario": "another ticket's or another link's attachment id, or a pending one, is refused at confirm and at reply, and the other row and file stay untouched",
+  "steps": [
+    "Run tests/integration/attachments.test.ts: confirm ignores another ticket's id; reply refuses another ticket's, another link's or a pending id",
+    "Run supabase/tests/attachment_rpc.test.sql (npx supabase@3.1.0 test db)"
+  ],
+  "expected_result": "confirm answers { ready: [], rejected: [id] } and the other ticket's row stays pending with its quarantine object; reply answers 422 fields attachmentIds and stores no message; requester_reply returns invalid_attachments for another ticket's, another link's, pending, already attached, duplicate and 4 ids, with nothing inserted",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "authorization",
+  "result": "PASSED",
+  "run_id": "RUN-2026-11-18-09",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-09.txt",
+      "environment": "local",
+      "description": "npm run test:integration (attachments.test.ts) and npx supabase@3.1.0 test db (attachment_rpc.test.sql 49 assertions) passed"
+    }
+  ]
+}

@@ -1,0 +1,117 @@
+run_id: RUN-2026-11-18-09
+tasks: TASK-010
+approval: APR-002
+session: attachments A2 implementer (not a K082 verifier)
+purpose: photo upload, check and attach (A2): unit, integration and pgTAP suites; production build served by next start with ATTACHMENTS_ENABLED=true and HEIC_ENABLED=true; a real JPEG uploaded from the case page in Chromium; gps-64x48.heic and a malformed HEIC through the real routes
+command: `npm run check`; `npm run test:integration`; `npx supabase@3.1.0 db reset && npx supabase@3.1.0 test db`; verbose re-runs of tests/integration/attachments.test.ts and the four unit files; `npx next build` and `npx next start -p 3103` (NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321, local stack keys exported from `supabase status`, Cloudflare's documented Turnstile test keys, ATTACHMENTS_ENABLED=true, HEIC_ENABLED=true); a throwaway script in the session scratchpad drove chrome-headless-shell (Playwright 1.65 driver) on /c/<number>#k=<token>, then called the routes; then stopped the server and removed the test tickets and objects
+cwd: repository root (branch feat/help-desk-app)
+head_commit: 464c3ae
+code_state: 464c3ae (code); records and docs uncommitted at run time, committed with this file
+environment: local, Linux WSL2, node v24.22.3; local Supabase stack (Docker, supabase CLI 3.1.0); mail and Turnstile stubbed in the test suites; the E2E used Cloudflare's always-pass test keys; no cloud project
+exit_code: 0
+summary: npm run check passed (lint 0 errors, 2 pre-existing warnings in tests/integration/login.test.ts; typecheck; 20 unit files, 129 tests; build; check:keys); test:integration 6 files, 94 tests passed (attachments.test.ts 24); supabase test db 12 files, 172 tests PASS (attachment_rpc.test.sql 49); E2E: JPEG ready as WebP, no CSP violation, no console error, quarantine emptied; HEIC ready 64x48; malformed HEIC rejected with no object left and no "Could not parse HEIF file" line in the server output
+----- output (verbatim excerpts; ANSI colours and per-test timings removed) -----
+npm run check: ✖ 2 problems (0 errors, 2 warnings); Test Files 20 passed (20); Tests 129 passed (129); ✓ Compiled successfully; check:keys: no service key in .next/static.
+next build route list includes: ƒ /api/case/attachments, ƒ /api/case/attachments/confirm
+npm run test:integration: Test Files 6 passed (6); Tests 94 passed (94)
+--- tests/integration/attachments.test.ts (verbose)
+ ✓ tests/integration/attachments.test.ts > upload, check and confirm > slot, upload, confirm: a JPEG ends ready as WebP in attachments, quarantine emptied
+ ✓ tests/integration/attachments.test.ts > upload, check and confirm > disguised file is rejected and leaves no object
+ ✓ tests/integration/attachments.test.ts > upload, check and confirm > the bucket refuses text/html and image/svg+xml content types and 8388609 bytes
+ ✓ tests/integration/attachments.test.ts > upload, check and confirm > a signed upload URL cannot overwrite the uploaded object
+ ✓ tests/integration/attachments.test.ts > upload, check and confirm > GPS EXIF is gone after re-encoding (stored object)
+ ✓ tests/integration/attachments.test.ts > upload, check and confirm > an iPhone-style HEIC with GPS ends ready as clean WebP (HEIC_ENABLED on)
+ ✓ tests/integration/attachments.test.ts > upload, check and confirm > with HEIC_ENABLED off, a HEIC is rejected as type and leaves no object
+ ✓ tests/integration/attachments.test.ts > upload, check and confirm > a malformed HEIC is rejected, leaves no object, and the next confirm still works
+ ✓ tests/integration/attachments.test.ts > upload, check and confirm > confirm ignores another ticket's id and leaves it untouched
+ ✓ tests/integration/attachments.test.ts > upload, check and confirm > a pending row older than 1 hour is rejected as expired at confirm
+ ✓ tests/integration/attachments.test.ts > upload, check and confirm > confirm validates ids: 1-3 distinct UUIDs (422 fields ids)
+ ✓ tests/integration/attachments.test.ts > upload, check and confirm > the 11th confirm of a link in an hour gets 429
+ ✓ tests/integration/attachments.test.ts > slot requests > Turnstile comes first (422 turnstile), then count (422 fields count), then the link (404)
+ ✓ tests/integration/attachments.test.ts > slot requests > a cross-origin request without the token answers 404 and creates nothing
+ ✓ tests/integration/attachments.test.ts > slot requests > limits: count 4 is 422, the 21st image of a ticket is 409 limit, the 11th slot request in an hour is 429
+ ✓ tests/integration/attachments.test.ts > slot requests > the rate-limit keys hold the link id, never the raw token
+ ✓ tests/integration/attachments.test.ts > slot requests > closed case: slot request answers 409 closed and creates no row
+ ✓ tests/integration/attachments.test.ts > slot requests > the upload URL points at the quarantine bucket and the response names no path or ticket
+ ✓ tests/integration/attachments.test.ts > reply with attachments > reply refuses another ticket's, another link's or a pending attachment id
+ ✓ tests/integration/attachments.test.ts > reply with attachments > reply validates the shape of attachmentIds
+ ✓ tests/integration/attachments.test.ts > reply with attachments > reply with two ready ids links them to the new message
+ ✓ tests/integration/attachments.test.ts > reply with attachments > reply with images and no text
+ ✓ tests/integration/attachments.test.ts > ATTACHMENTS_ENABLED off > flag off: slot and confirm routes answer 404 before Turnstile
+ ✓ tests/integration/attachments.test.ts > ATTACHMENTS_ENABLED off > flag off: reply with attachmentIds is 422; without them it still answers 200
+ Test Files  1 passed (1)
+      Tests  24 passed (24)
+--- unit (verbose): tests/unit/image-check.test.ts, heic-decode.test.ts, env.test.ts, route-error-logs.test.ts
+ ✓ tests/unit/env.test.ts > mailSendBudgetMs (MAIL_SEND_BUDGET_MS) > defaults to 15000 ms
+ ✓ tests/unit/env.test.ts > mailSendBudgetMs (MAIL_SEND_BUDGET_MS) > takes a smaller value as given
+ ✓ tests/unit/env.test.ts > mailSendBudgetMs (MAIL_SEND_BUDGET_MS) > caps a larger value at 15000 ms, so no request or after-callback waits longer on one email
+ ✓ tests/unit/env.test.ts > mailSendBudgetMs (MAIL_SEND_BUDGET_MS) > rejects a value that is not a positive whole number
+ ✓ tests/unit/env.test.ts > loginLimitSecret (LOGIN_LIMIT_SECRET) > returns a configured secret of at least 32 characters
+ ✓ tests/unit/env.test.ts > loginLimitSecret (LOGIN_LIMIT_SECRET) > throws when it is missing, empty or short (login then fails closed)
+ ✓ tests/unit/env.test.ts > attachmentsEnabled (ATTACHMENTS_ENABLED) and heicEnabled (HEIC_ENABLED) > are false when unset
+ ✓ tests/unit/env.test.ts > attachmentsEnabled (ATTACHMENTS_ENABLED) and heicEnabled (HEIC_ENABLED) > are false for anything but the exact string "true"
+ ✓ tests/unit/env.test.ts > attachmentsEnabled (ATTACHMENTS_ENABLED) and heicEnabled (HEIC_ENABLED) > are true only for "true", each independent of the other
+ ✓ tests/unit/image-check.test.ts > ATTACHMENT_RULES > holds the owner-approved limits
+ ✓ tests/unit/image-check.test.ts > sniffImageType > sniffs JPEG, PNG and WebP by magic number and nothing else
+ ✓ tests/unit/image-check.test.ts > sniffImageType > sniffs HEIC by its ftyp brands and refuses AVIF
+ ✓ tests/unit/image-check.test.ts > reencodeImage > GPS EXIF is gone after re-encoding
+ ✓ tests/unit/image-check.test.ts > reencodeImage > re-encodes PNG and WebP input to WebP
+ ✓ tests/unit/heic-decode.test.ts > decodeHeic and reencodeImage for HEIC > the time limit is 10 seconds
+ ✓ tests/unit/route-error-logs.test.ts > 500 logs name a safe code and no submitted value > intake: the DB code from create_ticket_from_intake
+ ✓ tests/unit/route-error-logs.test.ts > 500 logs name a safe code and no submitted value > erase: the field paths of a ZodError (a missing setting), never values
+ ✓ tests/unit/route-error-logs.test.ts > 500 logs name a safe code and no submitted value > case read: the lookup's code, never the token
+ ✓ tests/unit/route-error-logs.test.ts > 500 logs name a safe code and no submitted value > case reply: the RPC's code, never the reply text or the token
+ ✓ tests/unit/route-error-logs.test.ts > 500 logs name a safe code and no submitted value > attachment slots: the RPC's code, never the token
+ ✓ tests/unit/route-error-logs.test.ts > 500 logs name a safe code and no submitted value > attachment confirm: a Storage status as unknown, never an id or the token
+ ✓ tests/unit/route-error-logs.test.ts > 500 logs name a safe code and no submitted value > case reply with attachment ids: the RPC's code, never an id, the text or the token
+ ✓ tests/unit/route-error-logs.test.ts > 500 logs name a safe code and no submitted value > cron: a PostgREST error's code, never its message or details
+ ✓ tests/unit/route-error-logs.test.ts > 500 logs name a safe code and no submitted value > an error outside the allow list is logged as 'unexpected', without its message
+ ✓ tests/unit/route-error-logs.test.ts > safeErrorCode > keeps only allow-listed operations and well-formed codes
+ ✓ tests/unit/route-error-logs.test.ts > safeErrorCode > drops ZodError paths that are not plain field names
+ ✓ tests/unit/heic-decode.test.ts > decodeHeic and reencodeImage for HEIC > a HEIC with GPS EXIF decodes and comes out clean
+ ✓ tests/unit/image-check.test.ts > reencodeImage > scales the long side to 2000 px and never enlarges
+ ✓ tests/unit/image-check.test.ts > reencodeImage > rejects 8388609 bytes as size and accepts the bound by size
+ ✓ tests/unit/image-check.test.ts > reencodeImage > rejects a truncated JPEG as decode and an image over 50 MP as decode
+ ✓ tests/unit/image-check.test.ts > reencodeImage > rejects anything that is not a JPEG, PNG, WebP or HEIC as type
+ ✓ tests/unit/image-check.test.ts > reencodeImage > rejects a PNG behind a JPEG magic number
+ ✓ tests/unit/image-check.test.ts > reencodeImage > PNG with an appended payload is stored only as fresh WebP
+ ✓ tests/unit/image-check.test.ts > reencodeImage > with HEIC_ENABLED off (the default), a HEIC is refused as type
+ ✓ tests/unit/heic-decode.test.ts > decodeHeic and reencodeImage for HEIC > malformed HEIC is rejected without crashing
+ ✓ tests/unit/heic-decode.test.ts > decodeHeic and reencodeImage for HEIC > HEIC over 50 MP is rejected before decoding
+ ✓ tests/unit/heic-decode.test.ts > decodeHeic and reencodeImage for HEIC > a HEIC decode past the time limit is killed and rejected
+ ✓ tests/unit/heic-decode.test.ts > decodeHeic and reencodeImage for HEIC > returns RGBA pixels: width × height × 4 bytes
+ ✓ tests/unit/heic-decode.test.ts > decodeHeic and reencodeImage for HEIC > HEIC bytes never reach sharp
+ ✓ tests/unit/heic-decode.test.ts > decodeHeic and reencodeImage for HEIC > decodes the primary image, not the first one
+ Test Files  4 passed (4)
+      Tests  40 passed (40)
+--- npx supabase@3.1.0 test db
+supabase/tests/attachment_rpc.test.sql ...... ok
+supabase/tests/attachments.test.sql ......... ok
+supabase/tests/requester_reply.test.sql ..... ok
+Files=12, Tests=172,  1 wallclock secs ( 0.07 usr  0.03 sys +  0.11 cusr  0.08 csys =  0.29 CPU)
+Result: PASS
+--- next build output: worker and external chunks
+[externals]_libheif-js_wasm-bundle_0yaib_id5bg1p.js
+[worker thread]-src_server_heic-worker_ts_13k1dmb8epu96._.js
+--- E2E (scratchpad script output, verbatim)
+case page status 200 CSP connect-src: connect-src 'self' http://127.0.0.1:54321
+case page rendered the case subject
+turnstile token from widget: yes
+slot 200 PUT 200 confirm 200 ready 1 rejected 0 image-only reply 200
+CSP violations on the page: 0 
+console errors: 0 
+row ready 1200x900 bytes 2022 path matches <ticket>/<uuid>.webp true linked to a message true
+clean object image/webp webp 1200x900 exif false icc false xmp false
+quarantine object left false
+gps-64x48.heic PUT 200 confirm ready 1 rejected 0 row ready 64x48 clean object true quarantine object false
+malformed (first 400 bytes) PUT 200 confirm ready 0 rejected 1 row rejected  clean object false quarantine object false
+cleanup done
+--- next start output (verbatim; the owner notice fails because SMTP is not configured locally)
+▲ Next.js 16.4.6
+- Local:         http://localhost:3103
+- Network:       http://10.255.255.254:3103
+✓ Ready in 141ms
+✓ Running next.config.ts took 34ms
+case: owner notice not sent for SOP-000143 (voluntariado)
+grep -c -i 'could not parse|decoding image failed' on the server output: 0
+next start: stopped

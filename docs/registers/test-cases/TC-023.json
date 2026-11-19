@@ -1,0 +1,26 @@
+{
+  "id": "TC-023",
+  "requirement_ids": [
+    "REQ-008"
+  ],
+  "scenario": "limits: 3 images per message, 20 per ticket, 10 slot requests and 10 confirm calls per link per hour; a closed case answers 409 and creates no row",
+  "steps": [
+    "Run tests/integration/attachments.test.ts: limits, the 11th confirm, closed case",
+    "Run supabase/tests/attachment_rpc.test.sql"
+  ],
+  "expected_result": "count 4 is 422 fields count; the 21st image of a ticket is 409 limit (20 rows kept); the 11th slot request and the 11th confirm of a link in an hour are 429; a closed case is 409 closed with no row; rate-limit keys hold the link id, never the token; attachments_create_slots returns limit for 0, 4 and 19+2",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "integration",
+  "result": "PASSED",
+  "run_id": "RUN-2026-11-18-09",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-09.txt",
+      "environment": "local",
+      "description": "npm run test:integration (attachments.test.ts) and npx supabase@3.1.0 test db passed"
+    }
+  ]
+}

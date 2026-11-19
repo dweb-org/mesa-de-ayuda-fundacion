@@ -1,6 +1,6 @@
 # API and integration contract: Mesa de ayuda
 
-**Design set:** DESIGN-help-desk (spec `docs/superpowers/specs/2026-11-18-help-desk-design.md`, interface spec `docs/design/interface-spec.md`) · **Requirements:** REQ-001, REQ-003, REQ-004, REQ-005, REQ-007 · **Template:** K099 T8 · **Status:** written from the code at branch `feat/help-desk-app` on 2026-11-18; authoritative for the two PHP sites (FUNDACION plan Task 7).
+**Design set:** DESIGN-help-desk (spec `docs/superpowers/specs/2026-11-18-help-desk-design.md`, interface spec `docs/design/interface-spec.md`) · **Requirements:** REQ-001, REQ-003, REQ-004, REQ-005, REQ-007, REQ-008 · **Template:** K099 T8 · **Status:** written from the code at branch `feat/help-desk-app` on 2026-11-18; authoritative for the two PHP sites (FUNDACION plan Task 7).
 
 This contract is the source of truth for every operation the help desk exposes. When it and the code disagree, the code is wrong or this file is stale: fix one of them in the same change. Each route file links back here.
 
@@ -131,8 +131,8 @@ Called by the page's own script at `/c/SOP-…#k=<token>`. The token travels onl
 ### 3.2 `POST /api/case/reply`
 
 - **Caller and authorization:** the token holder, after a Cloudflare Turnstile check.
-- **Request:** `{ "number", "token", "body": "<1–5000 characters, not all whitespace>", "turnstileToken" }`. The body is stored verbatim.
-- **Order:** Turnstile → body → link → per-link limit → status rule.
+- **Request:** `{ "number", "token", "body": "<at most 5000 characters>", "turnstileToken", "attachmentIds"?: ["<uuid>", …] }`. The body is stored verbatim. A body that is empty or all whitespace is allowed only with a non-empty `attachmentIds` (an image-only reply, owner 2026-11-18); it is then stored as `""`. `attachmentIds` is optional: up to 3 distinct UUIDs of `ready` images of this case and this link (§3.4), not yet attached to a message.
+- **Order:** Turnstile → body → `attachmentIds` → link → per-link limit → status rule → (in the same transaction) the attachment check.
 - **Responses:**
 
 | Status | Body | When |
@@ -141,11 +141,55 @@ Called by the page's own script at `/c/SOP-…#k=<token>`. The token travels onl
 | 404 | `{ "error": "not_found" }` | As §3.1 |
 | 409 | `{ "error": "closed" }` | The case is closed; nothing stored. The page offers to open a new case from the site |
 | 422 | `{ "error": "turnstile" }` | Turnstile missing, failed, timed out (5 s) or `TURNSTILE_SECRET` unset |
-| 422 | `{ "error": "invalid", "fields": ["body"] }` | Missing, empty, whitespace-only or over 5000 characters |
+| 422 | `{ "error": "invalid", "fields": ["body"] }` | Missing or over 5000 characters; empty or whitespace-only with no `attachmentIds` |
+| 422 | `{ "error": "invalid", "fields": ["attachmentIds"] }` | Not an array of up to 3 distinct UUIDs; a non-empty list while `ATTACHMENTS_ENABLED` is off; or an id that is not a `ready`, unattached image of this case and link (another case's, another link's, `pending`, already attached). Nothing is stored |
 | 429 | `{ "error": "rate_limited" }` | Over 10 replies per hour per link |
 | 500 | `{ "error": "internal" }` | |
 
+- **Attachments:** the images get the new message's id, and the event `attachment_added` `{ count, ids }` is written in the same transaction (`requester_reply`).
 - **After storing:** the owner is emailed `Nueva respuesta en SOP-… (Reclutamiento|Voluntariado)` with the number and source only, within `MAIL_SEND_BUDGET_MS`; a failed notice never undoes the reply. **Expected latency:** the Turnstile call plus two database calls plus that email, so up to about 15 s when SMTP is slow.
+
+### 3.3 `POST /api/case/attachments`
+
+Upload slots for up to 3 photos of one reply (addendum §5.2 steps 1–2). Behind `ATTACHMENTS_ENABLED` (off by default).
+
+- **Caller and authorization:** the token holder, after a Cloudflare Turnstile check.
+- **Request:** `{ "number", "token", "count": <integer 1–3>, "turnstileToken" }`. No file name or type is sent.
+- **Order:** the flag (404 before anything else, Turnstile is not called) → Turnstile → `count` → link → per-link limit (10 per hour, key `case:attach:<link id>`) → closed → 20 per ticket.
+- **Responses:**
+
+| Status | Body | When |
+|---|---|---|
+| 200 | `{ "slots": [{ "id": "<uuid>", "uploadUrl": "<signed upload URL>" }] }` | One `pending` attachment row and one signed upload URL per image |
+| 404 | `{ "error": "not_found" }` | `ATTACHMENTS_ENABLED` off; or as §3.1 |
+| 409 | `{ "error": "closed" }` | The case is closed; no row created |
+| 409 | `{ "error": "limit" }` | The ticket would have more than 20 `pending` + `ready` images |
+| 422 | `{ "error": "turnstile" }` | As §3.2 |
+| 422 | `{ "error": "invalid", "fields": ["count"] }` | `count` is not an integer from 1 to 3 |
+| 429 | `{ "error": "rate_limited" }` | Over 10 slot requests per hour per link |
+| 500 | `{ "error": "internal" }` | |
+
+- **Upload:** the browser sends each file with `fetch(uploadUrl, { method: "PUT", body: file, headers: { "content-type": file.type, "x-upsert": "false" } })`, with no Supabase client and no `apikey` header (pinned on the local stack by `tests/integration/attachments.test.ts`; the hosted gateway is re-checked by the deploy task). The URL points at the private quarantine bucket `attachments-incoming`, object `<ticket id>/<attachment id>`. The bucket refuses more than 8 MiB (8 388 608 bytes) and any declared type other than `image/jpeg`, `image/png`, `image/webp`, `image/heic` or `image/heif`; the declared type is not trusted (§3.4). A URL is valid for 2 hours (storage-js 2.119.1 has no shorter option) and cannot overwrite an uploaded object.
+
+### 3.4 `POST /api/case/attachments/confirm`
+
+Checks the uploaded files (addendum §5.2 step 3). Behind `ATTACHMENTS_ENABLED`.
+
+- **Caller and authorization:** the token holder. No Turnstile: confirm acts only on this link's own `pending` uploads.
+- **Request:** `{ "number", "token", "ids": ["<uuid>", …] }`, 1–3 distinct UUIDs from §3.3.
+- **Order:** the flag (404) → `ids` → link → per-link limit (10 per hour, key `case:confirm:<link id>`).
+- **Per id, one after another:** an id that is not a `pending` row of this link (another case's or link's, unknown, already checked) is listed in `rejected` and left untouched. A `pending` row older than 1 hour is rejected as `expired`. Otherwise the server downloads the quarantine object (none: `missing`), checks the size (over 8 MiB: `size`) and the magic number (JPEG, PNG, WebP; HEIC only while `HEIC_ENABLED` is on; anything else, or a mismatch with the decoded format: `type`), and re-encodes it to WebP, at most 2000 px on the long side, quality 80, with no EXIF, GPS, XMP or ICC data (cannot be decoded, or over 50 megapixels: `decode`). A HEIC is decoded to pixels by libheif-js in a worker thread killed after 10 s. The WebP goes to the private bucket `attachments` at the row's `storage_path` (`<ticket id>/<random uuid>.webp`), the row becomes `ready` with its width, height and bytes, and the quarantine object is removed. A refused file becomes `rejected`, the event `attachment_rejected` `{ id, reason }` is written, and its quarantine object is removed.
+- **Responses:**
+
+| Status | Body | When |
+|---|---|---|
+| 200 | `{ "ready": ["<uuid>"], "rejected": ["<uuid>"] }` | Every id is in one of the two lists |
+| 404 | `{ "error": "not_found" }` | `ATTACHMENTS_ENABLED` off; or as §3.1 |
+| 422 | `{ "error": "invalid", "fields": ["ids"] }` | Not an array of 1–3 distinct UUIDs |
+| 429 | `{ "error": "rate_limited" }` | Over 10 confirm calls per hour per link |
+| 500 | `{ "error": "internal" }` | A database or Storage failure; the log names `attachment_storage:unknown`, `attachment_set_result:<code>` or `attachment_lookup:<code>` |
+
+- **Expected latency:** under a second per JPEG, PNG or WebP; a 12 MP HEIC about 1.5–2 s on a laptop (slower on 1 vCPU). The route's `maxDuration` is 60 s.
 
 ## 4. `GET /api/cron/daily`
 
@@ -178,6 +222,7 @@ Next.js Server Actions are public endpoints (SEC-NEXT-001). Each of the four tic
 | SMTP (the foundation's mailbox) | Outbound | `SMTP_USER` / `SMTP_PASS`; implicit TLS on port 465, STARTTLS required on any other port | No retry. A failure leaves "correo no enviado"; "Reenviar enlace" sends again |
 | Cloudflare Turnstile siteverify | Outbound | `TURNSTILE_SECRET` | 5 s timeout; any failure refuses the reply (422) |
 | Supabase (Postgres, Auth) | Outbound | Service-role key in `src/server/**` only; staff sessions for `is_staff()` | No retry; errors answer 500 or `failed` with a logged code |
+| Supabase Storage (buckets `attachments-incoming`, `attachments`) | Outbound from the server; inbound PUT from the sender's browser | Service-role key in `src/server/attachment-storage.ts`; the browser holds only a one-time signed upload URL into the quarantine bucket | No retry. A failed upload URL, download or clean write answers 500; a failed quarantine delete is only logged, and the daily sweep (A4) removes the object |
 | Vercel Cron → `/api/cron/daily` | Inbound | `CRON_SECRET` bearer | The next daily run |
 
 ## 7. Decisions of the owner

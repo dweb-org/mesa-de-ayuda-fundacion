@@ -1,0 +1,26 @@
+{
+  "id": "TC-020",
+  "requirement_ids": [
+    "REQ-008"
+  ],
+  "scenario": "wrong-type, oversize and disguised uploads are rejected and none is stored; malformed, over-cap and timed-out HEIC is rejected as decode without crashing; HEIC is refused as type while HEIC_ENABLED is off",
+  "steps": [
+    "Run tests/unit/image-check.test.ts and tests/unit/heic-decode.test.ts (npm test)",
+    "Run tests/integration/attachments.test.ts (npm run test:integration): disguised file, bucket refusals, malformed HEIC, HEIC with the flag off"
+  ],
+  "expected_result": "HTML, SVG and AVIF rejected as type; 8388609 bytes as size; truncated JPEG and 56 MP PNG as decode; malformed HEICs, a HEIC over the pixel cap and a decode past the time limit as decode, and the next good file still decodes; the bucket refuses text/html, image/svg+xml and 8388609 bytes; rejected rows leave no object in either bucket and write attachment_rejected {id, reason}",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "security",
+  "result": "PASSED",
+  "run_id": "RUN-2026-11-18-09",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-09.txt",
+      "environment": "local",
+      "description": "npm test (image-check, heic-decode) and npm run test:integration (attachments.test.ts 24 tests) passed"
+    }
+  ]
+}

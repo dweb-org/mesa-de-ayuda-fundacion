@@ -1,0 +1,26 @@
+{
+  "id": "TC-021",
+  "requirement_ids": [
+    "REQ-008"
+  ],
+  "scenario": "GPS and other metadata are stripped from every stored image, HEIC included; the stored file is WebP at most 2000 px on the long side, never enlarged",
+  "steps": [
+    "Run tests/unit/image-check.test.ts and tests/unit/heic-decode.test.ts",
+    "Run tests/integration/attachments.test.ts: GPS EXIF on the stored object, HEIC with GPS"
+  ],
+  "expected_result": "sharp metadata of the output has no exif, icc or xmp, format webp; the HEIC output contains neither 'Exif' nor 'GPS'; 4000x1000 becomes 2000x500 and 300x200 stays 300x200; a PNG with an appended script is stored only as a fresh WebP; HEIC bytes never reach sharp",
+  "priority": "P1",
+  "type": "POSITIVE",
+  "automation": "AUTOMATED",
+  "level": "security",
+  "result": "PASSED",
+  "run_id": "RUN-2026-11-18-09",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-09.txt",
+      "environment": "local",
+      "description": "npm test and npm run test:integration passed; E2E stored object image/webp 1200x900 with exif, icc and xmp false"
+    }
+  ]
+}

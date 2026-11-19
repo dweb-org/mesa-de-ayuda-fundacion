@@ -1,0 +1,41 @@
+{
+  "id": "DEP-libheif-js",
+  "package": "libheif-js",
+  "ecosystem": "npm",
+  "manifest": "package.json",
+  "version": "1.23.5",
+  "dependency_type": "runtime",
+  "need": "Decodes HEIC (HEVC) photos to RGBA pixels on the server, because sharp's prebuilt libvips has no HEVC decoder (plan Verified facts #5). Loaded only by src/server/heic-worker.ts (libheif-js/wasm-bundle, WebAssembly) inside a node:worker_threads Worker started by src/server/heic-decode.ts: one worker per image, 256 MB heap cap, terminated after 10 s, 50 MP cap before display(), primary image only. Only the pixels go on to sharp. Used only while HEIC_ENABLED is 'true' (owner decision 2026-11-18, off by default). The package has no dependencies. Lockfile integrity sha512-umXZPthnWZtF3iG/5mQG+AZ2V6i0UeYpo3z2CkggTEgL8dKmIIwJT6TDuAMuabXa1yTW8uJ1ZAgR+CxNTklYYw== (equals the plan's Global Constraints).",
+  "alternatives": [
+    "(b) heic-to in the browser: conveys about 3.2 MB of LGPL code to every user (triggers LGPL-3.0's conveying obligations), needs worker-src blob: in the CSP, and still bundles a stale libde265 (1.0.16); the server would still have to refuse raw HEIC",
+    "(c) a custom libvips built with libheif and libde265: not available prebuilt on Vercel; native code without a sandbox that we would rebuild for every fix",
+    "heic-decode / heic-convert (ISC): thin wrappers over this same library; heic-decode decodes the first image rather than the primary one (wrong picture for Nokia conformance file C007) and adds nothing else",
+    "Dropping HEIC: refused by the owner (2026-11-18); instead HEIC is behind its own flag, HEIC_ENABLED, off by default"
+  ],
+  "licence": "LGPL-3.0",
+  "licence_review": {
+    "list": "review",
+    "condition": "Licence: As the npm license field states; treated as LGPL-3.0-only. The bundled libheif 1.23.5 and libde265 1.0.15 are LGPL-3.0-or-later; the emscripten runtime in the bundle is MIT. Both LGPL identifiers are on the Review list of SEC-SUPPLY-010. Server-only. Loaded only inside a worker thread of the confirm route's Vercel function, never imported by client code (`server-only`), so it is not conveyed to users, which is what triggers LGPL-3.0's obligations. Used unmodified as a separate, replaceable package in `node_modules` (`serverExternalPackages`), not bundled or minified into the app. The emscripten runtime in the bundle is MIT. Accepted on condition that this stays true: revisit if any client bundle includes it, the app ships a distributed artifact (for example a Docker image or `output: standalone` given to others), or the library is modified or vendored. Build check (2026-11-18): next build (Turbopack, Next 16.4.6) emits .next/server/chunks/[externals]_libheif-js_wasm-bundle_*.js, which only require()s libheif-js/wasm-bundle.js from node_modules, and a separate [worker thread]-src_server_heic-worker_ts_*.js chunk; check:keys scans .next/static (no client chunk references the worker).",
+    "reviewer": "Claude (agent), A2; owner confirmed (Karina Vargas Rios, 2026-11-18; plan 'Owner decisions (2026-11-18, after the HEIC research)': the LGPL-3.0 judgement for libheif-js, with libheif and libde265 inside, is confirmed: server-only, never conveyed to users, same as sharp/libvips)",
+    "reviewed_at": "2026-11-18"
+  },
+  "maintenance": {
+    "last_release": "2026-10-04",
+    "maintainers": 1,
+    "note": "Published by kirilv; repository github.com/catdad-experiments/libheif-js. An Emscripten build of libheif made without modification to source or build scripts; tracks libheif's major.minor (the patch is this package's own). Pinned exact (1.23.5)."
+  },
+  "vulnerabilities": {
+    "checked_at": "2026-11-18",
+    "tool": "npm audit --omit=dev; OSV (api.osv.dev); the GitHub security advisories of strukturag/libheif and strukturag/libde265",
+    "known": [
+      "Bundled libheif 1.23.5 is below 1.23.6/1.23.7, which fix high advisories in the core, for example GHSA-48p4-gj45-w9v6, GHSA-2g6j-vhr6-6wrj and GHSA-7qm8-hj35-269r (CPU exhaustion); GHSA-74mj-m37q-h3q9 has no fix yet",
+      "Bundled libde265 1.0.15 is below every fix in 1.0.17-1.1.3, including GHSA-ccfw-29x7-rrx3 / CVE-2026-54240 and GHSA-j2qq-x2xq-g9wr / CVE-2026-54241 (high, heap out-of-bounds read and write), GHSA-g2rg-wj66-w594 / CVE-2026-49295 (high, out-of-bounds write) and GHSA-vv8h-932h-7r86 / CVE-2026-49346 (high, heap overflow)"
+    ],
+    "note": "npm audit --omit=dev: found 0 vulnerabilities; OSV returns no advisory for the npm package itself. The advisories above are in the C libraries compiled into its WebAssembly (plan Verified facts #8). Containment: WebAssembly (memory corruption stays in its linear memory), a worker thread with a 256 MB heap cap killed after 10 s, the 50 MP cap before pixel allocation, the 8 MiB input cap, primary image only, and a pixels-only output that sharp re-encodes. Control: HEIC_ENABLED stays off (owner decision 2026-11-18) until a libheif-js release bundles libheif >= 1.23.7 and libde265 >= 1.1.3; the dependency monitors flag the new release. The owner has not accepted the residual risk of running the stale decoders; turning HEIC_ENABLED on needs that acceptance (plan, Open questions 1)."
+  },
+  "recorded_at": "2026-11-18",
+  "recorded_by": "Claude (agent), attachments A2",
+  "task_ids": [
+    "TASK-010"
+  ]
+}
