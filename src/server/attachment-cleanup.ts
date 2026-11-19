@@ -10,6 +10,12 @@ import { CLEAN, INCOMING, removeObjects } from "./attachment-storage";
 import { safeErrorCode } from "./log-codes";
 import { getSupabaseAdmin } from "./supabase-admin";
 
+/**
+ * No new single-path retry starts after this long within one drain (the cron
+ * route's maxDuration is 60 s; housekeeping stops starting batches at 40 s).
+ */
+const SINGLE_RETRY_BUDGET_MS = 10_000;
+
 /** Paths per row-delete request, so the filter stays well inside a URL's length. */
 const DELETE_CHUNK = 50;
 
@@ -46,11 +52,12 @@ async function removeAll(bucket: string, paths: string[]): Promise<unknown> {
  * how many rows remain queued. Rows that have failed least go first (then the
  * oldest), so paths that keep failing cannot hold back fresh ones. Per bucket,
  * fresh rows (no failed attempt) are removed in one Storage call and
- * previously failed rows in another. When that second call fails while Storage
- * is answering (the fresh call, if any, succeeded), each of its paths is tried
- * alone, so one path that keeps failing cannot block the others. A path that
- * still fails gets one more attempt and stays queued. A missing object counts
- * as deleted (Storage reports no error for it).
+ * previously failed rows in another. When that second call fails and the
+ * fresh call did not, its paths are tried alone, fewest attempts first, until
+ * the first single-path failure or 10 s, so one path that keeps failing cannot
+ * block the others, and a Storage outage costs at most two calls per bucket.
+ * A path that still fails gets one more attempt and stays queued. A missing
+ * object counts as deleted (Storage reports no error for it).
  */
 export async function drainStorageDeletions(limit = 500): Promise<{ deleted: number; pending: number }> {
   const db = getSupabaseAdmin();
@@ -80,16 +87,28 @@ export async function drainStorageDeletions(limit = 500): Promise<{ deleted: num
       return !removeError;
     };
 
-    const storageUp = fresh.length === 0 || (await attempt(fresh));
+    const freshFailed = fresh.length > 0 && !(await attempt(fresh));
     if (retried.length > 0) {
       const groupError = await removeAll(bucket, retried);
       if (!groupError) {
         removed.push(...retried);
-      } else if (storageUp && retried.length > 1) {
-        for (const path of retried) await attempt([path]);
-      } else {
+      } else if (freshFailed || retried.length === 1) {
         lastError = groupError;
         failed.push(...retried);
+      } else {
+        // Try each path alone (fewest attempts first), so one path that keeps
+        // failing cannot block the others. Stop at the first failure or at the
+        // time limit: Storage may be down, and then every call would fail.
+        // The paths not tried count as failed too (the group call failed).
+        lastError = groupError;
+        const until = Date.now() + SINGLE_RETRY_BUDGET_MS;
+        let next = 0;
+        while (next < retried.length && Date.now() < until) {
+          const ok = await attempt([retried[next]]);
+          next += 1;
+          if (!ok) break;
+        }
+        failed.push(...retried.slice(next));
       }
     }
 

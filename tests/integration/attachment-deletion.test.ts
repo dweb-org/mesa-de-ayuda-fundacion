@@ -53,6 +53,9 @@ let failedCalls = 0;
 // A path whose every removal fails: any clean-bucket DELETE naming it answers 500.
 let poisonPath: string | null = null;
 let poisonCalls = 0;
+// Every clean-bucket DELETE fails (Storage down); all clean-bucket DELETEs are counted.
+let cleanBucketDown = false;
+let cleanDeleteCalls = 0;
 const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = input instanceof Request ? input.url : String(input);
   const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
@@ -61,6 +64,13 @@ const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
     poisonCalls += 1;
     return new Response(JSON.stringify({ statusCode: "500", error: "Internal", message: "fails" }), {
       status: 500,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+  if (isCleanDelete) cleanDeleteCalls += 1;
+  if (isCleanDelete && cleanBucketDown) {
+    return new Response(JSON.stringify({ statusCode: "503", error: "Service Unavailable", message: "down" }), {
+      status: 503,
       headers: { "Content-Type": "application/json" },
     });
   }
@@ -263,6 +273,8 @@ beforeEach(async () => {
   failedCalls = 0;
   poisonPath = null;
   poisonCalls = 0;
+  cleanBucketDown = false;
+  cleanDeleteCalls = 0;
   pending.length = 0;
   vi.unstubAllEnvs();
   vi.stubEnv("ATTACHMENTS_ENABLED", "true");
@@ -441,6 +453,39 @@ describe("draining a large or stuck queue (fix round 1)", () => {
 
     poisonPath = null;
     await drainStorageDeletions();
+  });
+});
+
+describe("Storage down (fix round 2)", () => {
+  it("with only retried rows queued, a run makes a bounded number of Storage calls and still returns its summary", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const old = new Date(Date.now() - DAY).toISOString();
+    const paths = Array.from({ length: 300 }, () => `${randomUUID()}/${randomUUID()}.webp`);
+    const { error } = await db
+      .from("storage_deletions")
+      .insert(paths.map((p) => ({ bucket: "attachments", storage_path: p, attempts: 2, requested_at: old })));
+    if (error) throw error;
+    cleanBucketDown = true;
+
+    const summary = await runHousekeeping(new Date());
+
+    // One batch: the group call and the first single-path call fail, then the run stops.
+    expect(cleanDeleteCalls).toBe(2);
+    expect(summary).toMatchObject({ files_deleted: 0, files_pending: 300 });
+    const { data: event } = await db.from("ticket_events").select("detail").eq("kind", "housekeeping").single();
+    expect(event?.detail).toEqual(summary);
+    // Every path counts the failed attempt.
+    const { count } = await db
+      .from("storage_deletions")
+      .select("storage_path", { count: "exact", head: true })
+      .eq("attempts", 3);
+    expect(count).toBe(300);
+    expect(logged.mock.calls.map((c) => c.join(" "))).toEqual([
+      "cleanup: 300 files not removed from attachments [attachment_storage:unknown]",
+    ]);
+
+    cleanBucketDown = false;
+    expect(await drainStorageDeletions()).toEqual({ deleted: 300, pending: 0 });
   });
 });
 
