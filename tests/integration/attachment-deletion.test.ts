@@ -474,18 +474,61 @@ describe("Storage down (fix round 2)", () => {
     expect(summary).toMatchObject({ files_deleted: 0, files_pending: 300 });
     const { data: event } = await db.from("ticket_events").select("detail").eq("kind", "housekeeping").single();
     expect(event?.detail).toEqual(summary);
-    // Every path counts the failed attempt.
-    const { count } = await db
-      .from("storage_deletions")
-      .select("storage_path", { count: "exact", head: true })
-      .eq("attempts", 3);
-    expect(count).toBe(300);
+    // Only the path whose own call failed counts an attempt (fix round 3);
+    // the 299 the fallback never reached keep theirs.
+    const counts = async (attempts: number) => {
+      const { count } = await db
+        .from("storage_deletions")
+        .select("storage_path", { count: "exact", head: true })
+        .eq("attempts", attempts);
+      return count;
+    };
+    expect(await counts(3)).toBe(1);
+    expect(await counts(2)).toBe(299);
     expect(logged.mock.calls.map((c) => c.join(" "))).toEqual([
-      "cleanup: 300 files not removed from attachments [attachment_storage:unknown]",
+      "cleanup: 1 files not removed from attachments [attachment_storage:unknown]",
     ]);
 
     cleanBucketDown = false;
     expect(await drainStorageDeletions()).toEqual({ deleted: 300, pending: 0 });
+  });
+});
+
+describe("a poison path with the fewest attempts (fix round 3)", () => {
+  it("within 2 cron runs every other retried path of its bucket is deleted; the poison stays queued", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const stored = async () => {
+      const path = `${randomUUID()}/${randomUUID()}.webp`;
+      const { error } = await db.storage.from("attachments").upload(path, webp, { contentType: "image/webp" });
+      if (error) throw error;
+      return path;
+    };
+    const others = [await stored(), await stored(), await stored()];
+    poisonPath = `${randomUUID()}/${randomUUID()}.webp`;
+    // The poison has the fewest attempts, so it is tried first among the retried rows.
+    const { error } = await db.from("storage_deletions").insert([
+      { bucket: "attachments", storage_path: poisonPath, attempts: 1, requested_at: new Date(Date.now() - HOUR).toISOString() },
+      ...others.map((p) => ({ bucket: "attachments", storage_path: p, attempts: 2, requested_at: new Date(Date.now() - DAY).toISOString() })),
+    ]);
+    if (error) throw error;
+
+    // Run 1: the group call and the poison's own call fail; only the poison counts the attempt (1 -> 2).
+    const first = await runHousekeeping(new Date());
+    expect(first).toMatchObject({ files_deleted: 0, files_pending: 4 });
+    expect((await queuedRow(poisonPath))?.attempts).toBe(2);
+    for (const p of others) expect((await queuedRow(p))?.attempts).toBe(2);
+
+    // Run 2: tied at 2 attempts, the older rows go first; each is removed alone, then the poison fails.
+    const second = await runHousekeeping(new Date());
+    expect(second).toMatchObject({ files_deleted: 3, files_pending: 1 });
+    for (const p of others) {
+      expect(await objectExists("attachments", p)).toBe(false);
+      expect(await queuedRow(p)).toBeNull();
+    }
+    expect((await queuedRow(poisonPath))?.attempts).toBeGreaterThanOrEqual(3);
+
+    poisonPath = null;
+    await drainStorageDeletions();
   });
 });
 

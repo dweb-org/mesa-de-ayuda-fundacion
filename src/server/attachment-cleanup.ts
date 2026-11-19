@@ -11,8 +11,10 @@ import { safeErrorCode } from "./log-codes";
 import { getSupabaseAdmin } from "./supabase-admin";
 
 /**
- * No new single-path retry starts after this long within one drain (the cron
- * route's maxDuration is 60 s; housekeeping stops starting batches at 40 s).
+ * Per bucket, per drain call: no new single-path retry starts after this long.
+ * It bounds only the single-path fallback of one bucket in one batch;
+ * housekeeping checks its own 40 s budget only between batches, so a batch
+ * can still end after that point (the cron route's maxDuration is 60 s).
  */
 const SINGLE_RETRY_BUDGET_MS = 10_000;
 
@@ -55,9 +57,10 @@ async function removeAll(bucket: string, paths: string[]): Promise<unknown> {
  * previously failed rows in another. When that second call fails and the
  * fresh call did not, its paths are tried alone, fewest attempts first, until
  * the first single-path failure or 10 s, so one path that keeps failing cannot
- * block the others, and a Storage outage costs at most two calls per bucket.
- * A path that still fails gets one more attempt and stays queued. A missing
- * object counts as deleted (Storage reports no error for it).
+ * block the others for more than a few runs, and a Storage outage costs at most
+ * two calls per bucket per batch. A path whose call failed gets one more
+ * attempt and stays queued; a path the fallback did not reach keeps its count.
+ * A missing object counts as deleted (Storage reports no error for it).
  */
 export async function drainStorageDeletions(limit = 500): Promise<{ deleted: number; pending: number }> {
   const db = getSupabaseAdmin();
@@ -99,16 +102,14 @@ export async function drainStorageDeletions(limit = 500): Promise<{ deleted: num
         // Try each path alone (fewest attempts first), so one path that keeps
         // failing cannot block the others. Stop at the first failure or at the
         // time limit: Storage may be down, and then every call would fail.
-        // The paths not tried count as failed too (the group call failed).
+        // Only the path whose own call failed gets one more attempt, so a path
+        // that keeps failing sinks behind the others on the next run; the
+        // paths not tried keep their count and come first next time.
         lastError = groupError;
         const until = Date.now() + SINGLE_RETRY_BUDGET_MS;
-        let next = 0;
-        while (next < retried.length && Date.now() < until) {
-          const ok = await attempt([retried[next]]);
-          next += 1;
-          if (!ok) break;
+        for (const path of retried) {
+          if (Date.now() >= until || !(await attempt([path]))) break;
         }
-        failed.push(...retried.slice(next));
       }
     }
 
