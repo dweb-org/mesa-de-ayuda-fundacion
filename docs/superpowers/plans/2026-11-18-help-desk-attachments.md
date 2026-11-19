@@ -618,3 +618,10 @@ it("the summary event holds counts only", async () => {
 ## Execution Handoff
 
 Plan complete and saved to `docs/superpowers/plans/2026-11-18-help-desk-attachments.md`. After APR-002 is granted, I recommend **subagent-driven** execution. The four tasks hand exact interfaces (RPC signatures, storage helpers) from one to the next, and a shipped mistake here would leak personal images. That cost justifies a fresh reviewer per task.
+
+## Owner decisions (2026-11-18, after the HEIC research)
+
+Karina Vargas Rios decided:
+- **HEIC behind its own flag:** HEIC support is built behind `HEIC_ENABLED`, off by default, independent of `ATTACHMENTS_ENABLED`. With it off, HEIC uploads are refused like any unsupported type and the hint reads "JPG, PNG o WebP"; with it on, the hint reads "JPG, PNG, WebP o HEIC". It is switched on only once a `libheif-js` release bundles libde265 ≥ 1.1.3 and libheif ≥ 1.23.7 (the dependency monitors flag it). The threat model records the known decoder advisories and the flag as the control.
+- **Licence:** the LGPL-3.0 judgement for `libheif-js` (with libheif and libde265 inside) is confirmed: server-only, never conveyed to users, same as sharp/libvips. Record it in `DEP-libheif-js` with her name and the date.
+- **Approval:** APR-002 granted for Tasks A1–A4 (TASK-009…012), local branch only, nothing pushed, everything behind `ATTACHMENTS_ENABLED` (off by default).
