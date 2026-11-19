@@ -1,0 +1,56 @@
+{
+  "id": "TASK-012",
+  "title": "Attachments: deletion and cleanup",
+  "objective": "Plan docs/superpowers/plans/2026-11-18-help-desk-attachments.md, Task A4",
+  "type": "FEATURE",
+  "priority": "P2",
+  "complexity": "MEDIUM",
+  "effort": "M",
+  "work_status": "IMPLEMENTED_UNVERIFIED",
+  "proposed_solution": "Migration 20261118000016 adds the storage_deletions queue (service role only, RLS on, no policy) and the row trigger attachments_queue_files, which queues each deleted attachments row's clean and quarantine paths in the deleting transaction, so the cascade from staff_delete_ticket, erase_sender_from_intake and housekeeping_delete is covered unchanged; storage_deletions_failed, attachments_expire (pending/rejected after 1 h, unattached ready after 24 h) and attachments_queue_stale_incoming (quarantine objects older than 1 h by storage.objects.created_at). src/server/attachment-cleanup.ts drains the queue with one Storage call per bucket and sweeps; deleteTicket awaits the drain, the erase route drains in after(), runHousekeeping sweeps and drains and reports files_deleted and files_pending",
+  "acceptance_criteria": [
+    "After Eliminar caso, erasure and retention, neither the ticket's clean files nor its quarantine uploads remain in Storage and no queue row for them remains",
+    "A Storage failure leaves the failed paths queued with attempts incremented, Eliminar caso still answers { ok: true }, and the next cron run deletes them",
+    "The daily cron deletes pending and rejected rows after 1 hour and unattached ready rows after 24 hours with their files, and removes quarantine objects older than 1 hour even when no row names them",
+    "Cleanup runs with ATTACHMENTS_ENABLED off",
+    "The cron response and summary event are exactly { closed, deleted, pruned, files_deleted, files_pending }, counts only; logs carry no path, id or personal data",
+    "anon and authenticated have no privilege on storage_deletions or the cleanup functions"
+  ],
+  "affected_files": [
+    "supabase/migrations/20261118000016_attachment_cleanup.sql",
+    "supabase/tests/storage_deletions.test.sql",
+    "src/server/attachment-cleanup.ts",
+    "src/server/housekeeping.ts",
+    "src/server/staff.ts",
+    "src/server/log-codes.ts",
+    "src/app/api/intake/v1/erase/route.ts",
+    "src/app/api/cron/daily/route.ts",
+    "tests/integration/attachment-deletion.test.ts",
+    "tests/integration/housekeeping.test.ts",
+    "docs/design/api-contract.md",
+    "docs/security/threat-model.md"
+  ],
+  "approval_id": "APR-002",
+  "requirement_ids": [
+    "REQ-008"
+  ],
+  "depends_on": [
+    "TASK-010"
+  ],
+  "tests": [
+    "supabase/tests/storage_deletions.test.sql",
+    "tests/integration/attachment-deletion.test.ts",
+    "tests/integration/housekeeping.test.ts"
+  ],
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-11.txt",
+      "environment": "local",
+      "description": "npm run check, npm run test:integration and npx supabase@3.1.0 test db passed; attachment-deletion.test.ts 11 tests (each deletion path, one injected Storage 503, missing path, quarantine sweep, expiry, flag off, summary counts only); storage_deletions.test.sql 25 assertions"
+    }
+  ],
+  "authors": [
+    "Claude implementer subagent (attachments Task A4)"
+  ]
+}

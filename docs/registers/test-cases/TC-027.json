@@ -1,0 +1,26 @@
+{
+  "id": "TC-027",
+  "requirement_ids": [
+    "REQ-008"
+  ],
+  "scenario": "No attachment file is left after each ticket deletion path (Eliminar caso, erasure, retention), including when Storage fails once",
+  "steps": [
+    "Run supabase/tests/storage_deletions.test.sql (npx supabase@3.1.0 test db)",
+    "Run tests/integration/attachment-deletion.test.ts, describe blocks 'every deletion path' and 'Storage failures' (npm run test:integration)"
+  ],
+  "expected_result": "Each of staff_delete_ticket, erase_sender_from_intake and housekeeping_delete queues the clean and quarantine path of every attachment of the deleted ticket (2 rows each); after deleteTicket, the erase route (its after() callback) and a retention run, neither the ready image's clean object nor the pending image's quarantine object exists and no queue row for the ticket remains, also with ATTACHMENTS_ENABLED off; when the first DELETE to the clean bucket answers 503, deleteTicket still answers { ok: true }, the clean paths stay queued with attempts 1 (the quarantine bucket's call succeeds), the log holds bucket, count and code only, and the next runHousekeeping deletes them with files_pending 0; a failing drain logs 'staff: storage cleanup deferred for <number>' and still answers { ok: true }; a queued path whose object no longer exists counts as deleted",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "integration",
+  "result": "PASSED",
+  "run_id": "RUN-2026-11-18-11",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-11.txt",
+      "environment": "local",
+      "description": "storage_deletions.test.sql ok (25 assertions); attachment-deletion.test.ts: 7 deletion-path and Storage-failure tests passed"
+    }
+  ]
+}

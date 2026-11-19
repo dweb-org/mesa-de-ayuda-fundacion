@@ -1,0 +1,41 @@
+run_id: RUN-2026-11-18-11
+tasks: TASK-012
+approval: APR-002
+session: attachments A4 implementer (not a K082 verifier)
+purpose: attachment deletion and cleanup (A4): unit, integration and pgTAP suites against the local stack; every ticket deletion path, one injected Storage failure, the quarantine sweep, expiry and the cron summary
+command: `npx supabase@3.1.0 db reset`; `npm run check`; `npm run test:integration -- --reporter=verbose`; `npx supabase@3.1.0 test db`
+cwd: repository root (branch feat/help-desk-app)
+head_commit: 40a4732
+code_state: 40a4732 plus the uncommitted A4 changes, committed with this file
+environment: local, Linux WSL2, node v24.22.3; local Supabase stack (Docker, supabase CLI 3.1.0) with migration 20261118000016 applied by db reset; mail stubbed; Storage failure injected by a global fetch stub (the first DELETE to /storage/v1/object/attachments answers 503); no cloud project
+exit_code: 0
+summary: npm run check passed (lint 0 errors, 2 pre-existing warnings in tests/integration/login.test.ts; typecheck; 21 unit files, 139 tests; build; check:keys); test:integration 8 files, 117 tests passed (attachment-deletion.test.ts 11, housekeeping.test.ts 8 with the five-key summary); supabase test db 13 files, 197 tests PASS (storage_deletions.test.sql 25); afterwards both buckets held 0 objects and storage_deletions 0 rows
+----- output (verbatim excerpts; ANSI colours and per-test timings removed) -----
+RED before the migration: supabase test db: storage_deletions.test.sql: ERROR:  relation "public.storage_deletions" does not exist ... Failed 25/25 subtests ... Result: FAIL
+RED before the module: test:integration attachment-deletion.test.ts: Failed to resolve import "@/server/attachment-cleanup" ... Test Files  1 failed (1)
+npm run check: ✖ 2 problems (0 errors, 2 warnings); Test Files  21 passed (21); Tests  139 passed (139); ✓ Compiled successfully; check:keys: no service key in .next/static.
+npm run test:integration: Test Files  8 passed (8); Tests  117 passed (117)
+ ✓ tests/integration/attachment-deletion.test.ts > every deletion path > no file left after Eliminar caso
+ ✓ tests/integration/attachment-deletion.test.ts > every deletion path > no file left after erasure
+ ✓ tests/integration/attachment-deletion.test.ts > every deletion path > no file left after retention
+ ✓ tests/integration/attachment-deletion.test.ts > every deletion path > cleanup runs with the flag off
+ ✓ tests/integration/attachment-deletion.test.ts > Storage failures > a Storage failure once leaves the paths queued; the next cron run deletes them
+ ✓ tests/integration/attachment-deletion.test.ts > Storage failures > a failing drain does not fail Eliminar caso; it logs the deferral with the number only
+ ✓ tests/integration/attachment-deletion.test.ts > Storage failures > removing a path that no longer exists counts as deleted
+ ✓ tests/integration/attachment-deletion.test.ts > daily sweep > cron removes quarantine objects older than 1 hour, including one uploaded after its row was deleted
+ ✓ tests/integration/attachment-deletion.test.ts > daily sweep > an expired pending row's files go, including a clean object it left
+ ✓ tests/integration/attachment-deletion.test.ts > daily sweep > an unattached ready image is removed after 24 hours
+ ✓ tests/integration/attachment-deletion.test.ts > daily sweep > the summary event holds counts only
+ ✓ tests/integration/housekeeping.test.ts > auto-close > closes exactly the tickets past each timer
+ ✓ tests/integration/housekeeping.test.ts > auto-close > a second run right after the first changes nothing
+ ✓ tests/integration/housekeeping.test.ts > auto-close > two runs at once close and delete each ticket only once
+ ✓ tests/integration/housekeeping.test.ts > retention > deletes 12 months after closed_at and 12 months after last_activity_at
+ ✓ tests/integration/housekeeping.test.ts > retention > deletes a waiting ticket idle over a year instead of closing it
+ ✓ tests/integration/housekeeping.test.ts > rate limit pruning and the summary event > prunes windows that started more than a day ago and records one summary
+ ✓ tests/integration/housekeeping.test.ts > GET /api/cron/daily > 401 without or with a wrong bearer, and without CRON_SECRET
+ ✓ tests/integration/housekeeping.test.ts > GET /api/cron/daily > 200 with the right bearer: counts only, no-store
+npx supabase@3.1.0 test db:
+/home/karinavargasrios/code/fundacion/mesa-de-ayuda/supabase/tests/storage_deletions.test.sql ... ok
+All tests successful.
+Files=13, Tests=197
+Result: PASS

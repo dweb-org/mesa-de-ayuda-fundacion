@@ -1,4 +1,5 @@
-// GET /api/cron/daily: auto-close, retention and pruning, once a day.
+// GET /api/cron/daily: auto-close, retention, pruning and attachment file
+// cleanup (expiry, quarantine sweep, queued deletions), once a day.
 // Vercel Cron calls this path with GET and sends `Authorization: Bearer
 // ${CRON_SECRET}` automatically when the CRON_SECRET env var is set:
 // https://vercel.com/docs/cron-jobs/manage-cron-jobs#securing-cron-jobs

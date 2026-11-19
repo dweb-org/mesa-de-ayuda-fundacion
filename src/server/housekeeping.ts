@@ -1,10 +1,12 @@
 import "server-only";
-// Daily housekeeping (spec §5.4, §5.8): auto-close, retention delete and
-// rate-limit pruning. The timers live in status.ts; this module reads the
-// candidates, filters them with those rules and hands batches to DB functions
+// Daily housekeeping (spec §5.4, §5.8; addendum §5.4): auto-close, retention
+// delete, rate-limit pruning and attachment file cleanup. The timers live in
+// status.ts; this module reads the candidates, filters them with those rules
+// and hands batches to DB functions
 // (migration 20261118000009) that re-check and lock each row, so a run is
 // idempotent and safe beside another run. No email is sent. Events hold counts
 // only, never personal data.
+import { drainStorageDeletions, sweepAttachments } from "./attachment-cleanup";
 import { getSupabaseAdmin } from "./supabase-admin";
 import { autoCloseDue, retentionDue, type TicketStatus } from "./status";
 
@@ -19,7 +21,13 @@ type Row = {
   last_activity_at: string;
 };
 
-export type HousekeepingResult = { closed: number; deleted: number; pruned: number };
+export type HousekeepingResult = {
+  closed: number;
+  deleted: number;
+  pruned: number;
+  files_deleted: number;
+  files_pending: number;
+};
 
 /** Candidate rows in pages keyed by id, so rows deleted meanwhile cannot shift a page. */
 async function* candidates(filter: (q: ReturnType<typeof base>) => ReturnType<typeof base>): AsyncGenerator<Row[]> {
@@ -76,9 +84,16 @@ export async function runHousekeeping(now: Date): Promise<HousekeepingResult> {
 
   const pruned = await rpcCount("housekeeping_prune_rate_limits", { p_now: now.toISOString() });
 
+  // Attachment files: expire quarantine leftovers and unattached images, then
+  // delete every queued object (this run's, and earlier failures; addendum §5.4).
+  // Runs whether or not ATTACHMENTS_ENABLED is on.
+  await sweepAttachments(now);
+  const { deleted: files_deleted, pending: files_pending } = await drainStorageDeletions();
+
+  const result = { closed, deleted, pruned, files_deleted, files_pending };
   const { error } = await getSupabaseAdmin()
     .from("ticket_events")
-    .insert({ ticket_id: null, actor: "system", kind: "housekeeping", detail: { closed, deleted, pruned } });
+    .insert({ ticket_id: null, actor: "system", kind: "housekeeping", detail: result });
   if (error) throw error;
-  return { closed, deleted, pruned };
+  return result;
 }

@@ -21,6 +21,11 @@ const OPERATIONS = new Set([
   "attachment_set_result",
   "attachment storage",
   "attachment lookup",
+  "storage_deletions lookup",
+  "storage_deletions delete",
+  "storage_deletions_failed",
+  "attachments_expire",
+  "attachments_queue_stale_incoming",
 ]);
 
 /** A Postgres SQLSTATE (five characters) or a PostgREST code (PGRST + digits). */

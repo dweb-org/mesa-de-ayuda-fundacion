@@ -7,6 +7,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { STAFF_BODY_MAX, TICKET_NUMBER, TICKET_STATUSES } from "@/lib/ticket-labels";
+import { drainStorageDeletions } from "./attachment-cleanup";
 import { signedViewUrls } from "./attachment-storage";
 import { appUrl, attachmentsEnabled, mailSendBudgetMs } from "./env";
 import { sendMail } from "./mail";
@@ -182,7 +183,15 @@ export async function deleteTicket(session: SupabaseClient, number: string): Pro
     console.error(`staff: delete failed for ${input.data}: ${error.code}`);
     return failed;
   }
-  return data === true ? { ok: true } : notFound;
+  if (data !== true) return notFound;
+  // The delete queued the ticket's attachment files; delete them now. On a
+  // failure they stay queued and the daily cron deletes them (addendum §5.4).
+  try {
+    await drainStorageDeletions();
+  } catch {
+    console.error(`staff: storage cleanup deferred for ${input.data}`);
+  }
+  return { ok: true };
 }
 
 /**

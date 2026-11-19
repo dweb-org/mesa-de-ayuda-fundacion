@@ -1,0 +1,26 @@
+{
+  "id": "TC-028",
+  "requirement_ids": [
+    "REQ-008"
+  ],
+  "scenario": "The daily cron removes quarantine leftovers and unattached images, and its summary holds counts only",
+  "steps": [
+    "Run supabase/tests/storage_deletions.test.sql (npx supabase@3.1.0 test db)",
+    "Run tests/integration/attachment-deletion.test.ts, describe block 'daily sweep', and tests/integration/housekeeping.test.ts (npm run test:integration)"
+  ],
+  "expected_result": "attachments_expire deletes a 61-minute-old pending row, a rejected row and a 25-hour-old unattached ready row and keeps a 59-minute-old pending row, an attached ready row and a 23-hour-old unattached ready row, queuing the deleted rows' files; attachments_queue_stale_incoming queues a 2-hour-old quarantine object and not a 10-minute-old one or a clean object; runHousekeeping removes a quarantine object uploaded after its row was deleted once it is over 1 hour old (kept before), an expired pending row's quarantine upload and a clean object it left, and an unattached ready image after 24 hours; the cron response and the housekeeping event detail have exactly the keys closed, deleted, files_deleted, files_pending, pruned, all integers; anon and authenticated have no privilege on storage_deletions or the cleanup functions",
+  "priority": "P1",
+  "type": "POSITIVE",
+  "automation": "AUTOMATED",
+  "level": "integration",
+  "result": "PASSED",
+  "run_id": "RUN-2026-11-18-11",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-18-11.txt",
+      "environment": "local",
+      "description": "storage_deletions.test.sql ok; attachment-deletion.test.ts: 4 daily-sweep tests passed; housekeeping.test.ts 8 tests passed with the five-key summary"
+    }
+  ]
+}

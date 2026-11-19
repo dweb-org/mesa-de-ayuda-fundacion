@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GET } from "@/app/api/cron/daily/route";
+import { drainStorageDeletions } from "@/server/attachment-cleanup";
 import { runHousekeeping } from "@/server/housekeeping";
 import { getSupabaseAdmin } from "@/server/supabase-admin";
 
@@ -54,6 +55,8 @@ async function cleanup() {
   ids.length = 0;
   await db.from("rate_limits").delete().like("key", `hk:${run}:%`);
   await db.from("ticket_events").delete().eq("kind", "housekeeping");
+  // Files queued by other suites' cleanups would otherwise count in files_deleted.
+  await drainStorageDeletions();
 }
 beforeEach(cleanup);
 afterEach(cleanup);
@@ -68,7 +71,7 @@ describe("auto-close", () => {
     const newOld = await ticket({ status: "new", last_activity_at: ago(100 * DAY) });
     const staffOld = await ticket({ status: "waiting_on_staff", last_activity_at: ago(100 * DAY) });
 
-    expect(await runHousekeeping(NOW)).toEqual({ closed: 2, deleted: 0, pruned: 0 });
+    expect(await runHousekeeping(NOW)).toEqual({ closed: 2, deleted: 0, pruned: 0, files_deleted: 0, files_pending: 0 });
 
     expect(await statusOf(resolvedOld)).toBe("closed");
     expect(await statusOf(waitingOld)).toBe("closed");
@@ -88,8 +91,8 @@ describe("auto-close", () => {
   it("a second run right after the first changes nothing", async () => {
     await ticket({ status: "resolved", resolved_at: ago(15 * DAY), last_activity_at: ago(15 * DAY) });
     await ticket({ status: "new", last_activity_at: monthsAgo(13, 0) });
-    expect(await runHousekeeping(NOW)).toEqual({ closed: 1, deleted: 1, pruned: 0 });
-    expect(await runHousekeeping(NOW)).toEqual({ closed: 0, deleted: 0, pruned: 0 });
+    expect(await runHousekeeping(NOW)).toEqual({ closed: 1, deleted: 1, pruned: 0, files_deleted: 0, files_pending: 0 });
+    expect(await runHousekeeping(NOW)).toEqual({ closed: 0, deleted: 0, pruned: 0, files_deleted: 0, files_pending: 0 });
   });
 
   it("two runs at once close and delete each ticket only once", async () => {
@@ -111,7 +114,7 @@ describe("retention", () => {
     await db.from("messages").insert({ ticket_id: idleOld, author: "requester", body: "x" });
     await db.from("ticket_events").insert({ ticket_id: idleOld, actor: "system", kind: "k" });
 
-    expect(await runHousekeeping(NOW)).toEqual({ closed: 0, deleted: 2, pruned: 0 });
+    expect(await runHousekeeping(NOW)).toEqual({ closed: 0, deleted: 2, pruned: 0, files_deleted: 0, files_pending: 0 });
 
     expect(await exists(closedOld)).toBe(false);
     expect(await exists(idleOld)).toBe(false);
@@ -123,7 +126,7 @@ describe("retention", () => {
 
   it("deletes a waiting ticket idle over a year instead of closing it", async () => {
     const id = await ticket({ status: "waiting_on_requester", last_activity_at: monthsAgo(12, MIN) });
-    expect(await runHousekeeping(NOW)).toEqual({ closed: 0, deleted: 1, pruned: 0 });
+    expect(await runHousekeeping(NOW)).toEqual({ closed: 0, deleted: 1, pruned: 0, files_deleted: 0, files_pending: 0 });
     expect(await exists(id)).toBe(false);
   });
 });
@@ -138,12 +141,12 @@ describe("rate limit pruning and the summary event", () => {
     if (error) throw error;
     await ticket({ status: "resolved", resolved_at: ago(15 * DAY), last_activity_at: ago(15 * DAY) });
 
-    expect(await runHousekeeping(NOW)).toEqual({ closed: 1, deleted: 0, pruned: 1 });
+    expect(await runHousekeeping(NOW)).toEqual({ closed: 1, deleted: 0, pruned: 1, files_deleted: 0, files_pending: 0 });
 
     const { data: left } = await db.from("rate_limits").select("key").like("key", `hk:${run}:%`);
     expect(left).toEqual([{ key: `hk:${run}:new` }]);
     const { data: summary } = await db.from("ticket_events").select("ticket_id, actor, detail").eq("kind", "housekeeping");
-    expect(summary).toEqual([{ ticket_id: null, actor: "system", detail: { closed: 1, deleted: 0, pruned: 1 } }]);
+    expect(summary).toEqual([{ ticket_id: null, actor: "system", detail: { closed: 1, deleted: 0, pruned: 1, files_deleted: 0, files_pending: 0 } }]);
   });
 });
 
@@ -178,7 +181,7 @@ describe("GET /api/cron/daily", () => {
     const res = await call("Bearer s3cret-value");
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(await res.json()).toEqual({ closed: 1, deleted: 0, pruned: 0 });
-    expect(await (await call("Bearer s3cret-value")).json()).toEqual({ closed: 0, deleted: 0, pruned: 0 });
+    expect(await res.json()).toEqual({ closed: 1, deleted: 0, pruned: 0, files_deleted: 0, files_pending: 0 });
+    expect(await (await call("Bearer s3cret-value")).json()).toEqual({ closed: 0, deleted: 0, pruned: 0, files_deleted: 0, files_pending: 0 });
   });
 });
