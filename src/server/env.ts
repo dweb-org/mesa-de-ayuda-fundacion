@@ -71,3 +71,23 @@ export function turnstileSecret(): string | null {
   const value = process.env.TURNSTILE_SECRET;
   return value ? value : null;
 }
+
+/**
+ * Photo attachments (ATTACHMENTS_ENABLED). On only for the exact string "true";
+ * off when unset. When off, the attachment routes answer 404 and a reply with
+ * attachment ids is refused.
+ */
+export function attachmentsEnabled(): boolean {
+  return process.env.ATTACHMENTS_ENABLED === "true";
+}
+
+/**
+ * HEIC input (HEIC_ENABLED, owner decision 2026-11-18), independent of
+ * ATTACHMENTS_ENABLED. On only for the exact string "true"; off by default.
+ * When off, a HEIC upload is refused like any unsupported type. It stays off
+ * until libheif-js bundles libheif >= 1.23.7 and libde265 >= 1.1.3
+ * (docs/registers/dependencies/DEP-libheif-js.json).
+ */
+export function heicEnabled(): boolean {
+  return process.env.HEIC_ENABLED === "true";
+}

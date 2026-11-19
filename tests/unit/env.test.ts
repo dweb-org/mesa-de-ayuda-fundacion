@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loginLimitSecret, mailSendBudgetMs } from "@/server/env";
+import { attachmentsEnabled, heicEnabled, loginLimitSecret, mailSendBudgetMs } from "@/server/env";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -43,5 +43,34 @@ describe("loginLimitSecret (LOGIN_LIMIT_SECRET)", () => {
     vi.unstubAllEnvs();
     delete process.env.LOGIN_LIMIT_SECRET;
     expect(() => loginLimitSecret()).toThrow();
+  });
+});
+
+describe("attachmentsEnabled (ATTACHMENTS_ENABLED) and heicEnabled (HEIC_ENABLED)", () => {
+  it("are false when unset", () => {
+    delete process.env.ATTACHMENTS_ENABLED;
+    delete process.env.HEIC_ENABLED;
+    expect(attachmentsEnabled()).toBe(false);
+    expect(heicEnabled()).toBe(false);
+  });
+
+  it("are false for anything but the exact string \"true\"", () => {
+    for (const value of ["", "1", "TRUE", "True", "yes", " true"]) {
+      vi.stubEnv("ATTACHMENTS_ENABLED", value);
+      vi.stubEnv("HEIC_ENABLED", value);
+      expect(attachmentsEnabled()).toBe(false);
+      expect(heicEnabled()).toBe(false);
+    }
+  });
+
+  it("are true only for \"true\", each independent of the other", () => {
+    vi.stubEnv("ATTACHMENTS_ENABLED", "true");
+    vi.stubEnv("HEIC_ENABLED", "false");
+    expect(attachmentsEnabled()).toBe(true);
+    expect(heicEnabled()).toBe(false);
+    vi.stubEnv("ATTACHMENTS_ENABLED", "false");
+    vi.stubEnv("HEIC_ENABLED", "true");
+    expect(attachmentsEnabled()).toBe(false);
+    expect(heicEnabled()).toBe(true);
   });
 });

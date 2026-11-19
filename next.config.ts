@@ -43,6 +43,10 @@ const CASE_PAGE_HEADERS = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // The HEIC decoder (LGPL-3.0) stays an unmodified, separate package in
+  // node_modules, never bundled or minified into the app's chunks
+  // (docs/registers/dependencies/DEP-libheif-js.json). sharp is on Next's own list.
+  serverExternalPackages: ["libheif-js"],
   cacheComponents: true,
   partialPrefetching: true,
   async headers() {
