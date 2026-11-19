@@ -3,7 +3,11 @@ import "server-only";
 // "HEIC decode", Verified facts #5 and #8). sharp's prebuilt libvips has no
 // HEVC decoder, and HEIC parsing is kept out of native code on purpose: the
 // decode runs in libheif-js (WebAssembly) inside one worker thread per image,
-// with a 256 MB heap cap, and the worker is terminated after the time limit.
+// and the worker is terminated after the time limit. The 256 MB
+// maxOldGenerationSizeMb below bounds only the worker's V8 heap, not the
+// decoder's WebAssembly memory (up to the bundle's 2 GB maximum) or the pixel
+// buffers; the memory bound is the pixel cap plus libheif's own limits. Capping
+// it is a prerequisite for HEIC_ENABLED (DEP-libheif-js.json).
 // Every failure (no primary image, too many pixels, a failed display, a
 // worker error or exit, the timeout) is ImageRejectedError("decode").
 import { Worker } from "node:worker_threads";

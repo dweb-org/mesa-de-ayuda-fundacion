@@ -107,7 +107,14 @@ async function confirmOne(link: ActiveLink, id: string, row: { storage_path: str
   }
 
   await putClean(row.storage_path, clean.webp);
-  const marked = await setResult(link, id, { ready: true, width: clean.width, height: clean.height, bytes: clean.bytes });
+  let marked: boolean;
+  try {
+    marked = await setResult(link, id, { ready: true, width: clean.width, height: clean.height, bytes: clean.bytes });
+  } catch (error) {
+    // The row stays pending; do not leave its clean object behind.
+    await removeQuietly(CLEAN, [row.storage_path]);
+    throw error;
+  }
   if (!marked) {
     // The row stopped being pending meanwhile (another confirm, or the sweep).
     await removeQuietly(CLEAN, [row.storage_path]);

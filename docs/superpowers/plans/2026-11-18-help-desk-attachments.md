@@ -614,6 +614,7 @@ it("the summary event holds counts only", async () => {
 1. **HEIC decoder licence and risk (needed before A2 Step 12 is complete and before the flag is turned on):**
    - confirm the licence judgement in `DEP-libheif-js.json` (LGPL-3.0, server only, unmodified separate package, not conveyed; same reasoning as the libvips judgement of 2026-11-18);
    - accept the residual risk that the bundled decoders are behind their security fixes (libheif 1.23.5 vs 1.23.7; libde265 1.0.15 vs 1.1.3, including high-severity heap overflow advisories), contained by WebAssembly, the 10 s worker, the 50 MP cap and re-encoding; and that HEVC is described by sharp's documentation as "patent-encumbered" (no legal advice is given here). If not accepted, the alternative is to drop HEIC again.
+   - **enable prerequisite (task review of A2, 2026-11-18):** the worker's `resourceLimits` cap only the V8 heap, not the decoder's WebAssembly memory (bundle maximum 2 GB) or the pixel buffers, and the 50 MP check reads the HEIF `ispe` size while libde265 allocates from the HEVC stream's own size. Before `HEIC_ENABLED` is turned on, either measure the peak memory of a HEIC whose HEVC stream is larger than its `ispe`, or cap the decoder's memory (`resourceLimits` cannot; for example run the decode in a separate process with a memory limit, or use a libheif-js build with a lower WebAssembly maximum).
 
 ## Execution Handoff
 

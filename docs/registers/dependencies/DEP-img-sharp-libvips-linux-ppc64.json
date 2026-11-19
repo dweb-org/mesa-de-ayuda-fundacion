@@ -12,7 +12,7 @@
   "licence": "LGPL-3.0-or-later",
   "licence_review": {
     "list": "review",
-    "condition": "Optional platform binary of sharp 0.35.5, an optionalDependency of next 16.4.6 (npm ls sharp: next > sharp), used only by Next.js's built-in image optimizer. This app does not use next/image and sets no `images` option in next.config.ts, so no code path loads sharp; on Vercel, image optimization runs on Vercel's own service, not in this app's functions. The app is a hosted service: the binaries are not conveyed to users, which is what triggers LGPL-3.0's obligations; libvips is unmodified and loaded as a separate shared library. Accepted on condition that this stays true: revisit if the app starts using next/image or `images`, ships a distributed artifact (for example a Docker image or `output: standalone` given to others), or modifies libvips.",
+    "condition": "Optional platform binary of sharp 0.35.5, an optionalDependency of next 16.4.6 (npm ls sharp: next > sharp), and, since attachments Task A2, a direct dependency of this app (npm ls sharp: sharp@0.35.5 direct, deduped under next). It is loaded server-only by `src/server/image-check.ts` in the confirm function (`POST /api/case/attachments/confirm`); the owner's 2026-11-18 judgement covers this use (see DEP-sharp). The app does not use next/image and sets no `images` option in next.config.ts. The app is a hosted service: the binaries are not conveyed to users, which is what triggers LGPL-3.0's obligations; libvips is unmodified and loaded as a separate shared library. Accepted on condition that this stays true: revisit if the app starts using next/image or `images`, ships a distributed artifact (for example a Docker image or `output: standalone` given to others), or modifies libvips.",
     "reviewer": "Claude (agent), final fix wave; owner confirmed (Karina Vargas Rios, 2026-11-18)",
     "reviewed_at": "2026-11-18"
   },
@@ -30,6 +30,7 @@
   "recorded_at": "2026-11-18",
   "recorded_by": "Claude (agent)",
   "task_ids": [
-    "TASK-001"
+    "TASK-001",
+    "TASK-010"
   ]
 }

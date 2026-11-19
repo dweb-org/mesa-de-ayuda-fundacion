@@ -315,6 +315,29 @@ describe("upload, check and confirm", () => {
     expect(good.result).toEqual({ ready: [good.id], rejected: [] });
   });
 
+  it("a failed attachment_set_result after the clean write leaves no clean object", async () => {
+    const t = await aTicket();
+    const slot = await oneSlot(t);
+    expect((await put(slot.uploadUrl, jpegBytes, "image/jpeg")).ok).toBe(true);
+    const realRpc = db.rpc.bind(db);
+    const spy = vi.spyOn(db, "rpc").mockImplementation(((fn: string, args?: Record<string, unknown>) =>
+      fn === "attachment_set_result" && args?.p_ready === true
+        ? Promise.resolve({ data: null, error: { code: "40001", message: "forced" } })
+        : realRpc(fn, args)) as typeof db.rpc);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await postConfirm({ number: t.number, token: t.token, ids: [slot.id] });
+      expect(res.status).toBe(500);
+      expect(logged.mock.calls.map(String).join(" ")).toContain("attachment_set_result:40001");
+    } finally {
+      spy.mockRestore();
+      logged.mockRestore();
+    }
+    const r = await row(slot.id);
+    expect(r.status).toBe("pending");
+    expect(await objectExists("attachments", r.storage_path)).toBe(false);
+  });
+
   it("confirm ignores another ticket's id and leaves it untouched", async () => {
     const a = await aTicket();
     const b = await aTicket();
