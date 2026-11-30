@@ -2,7 +2,7 @@
   "id": "TASK-015",
   "title": "One-click approved production deploy (GitHub Actions)",
   "objective": "Replace the hand-run Vercel CLI deploy with a GitHub Actions workflow that a person starts and a required reviewer approves, keeping production deploys human-authorized (GOV-AUTH-006).",
-  "type": "INFRASTRUCTURE",
+  "type": "CHORE",
   "priority": "P3",
   "complexity": "LOW",
   "effort": "S",
@@ -21,24 +21,26 @@
     "docs/registers/dependencies/DEP-vercel-cli.json"
   ],
   "approval_id": "APR-006",
-  "requirement_ids": [],
+  "requirement_ids": [
+    "REQ-006"
+  ],
   "depends_on": [],
   "tests": [],
   "evidence": [
     {
-      "kind": "manual_check",
+      "kind": "runtime",
       "ref": "docs/operations/deployment.md",
-      "environment": "production (read-only)",
-      "description": "2026-11-30: the four health-check URLs return the expected codes on https://soporte.fundacionmujeresdeluz.org (/login 200, email logo 200, unsigned intake 401, cron without secret 401). GitHub environment 'production' read back: required_reviewers dweb-org, can_admins_bypass false, branch policy main only, variables VERCEL_ORG_ID and VERCEL_PROJECT_ID. Workflow YAML parses. Not yet run end to end: VERCEL_TOKEN is not set (owner's step)."
+      "environment": "production",
+      "description": "Read-only checks. 2026-11-30: the four health-check URLs return the expected codes on https://soporte.fundacionmujeresdeluz.org (/login 200, email logo 200, unsigned intake 401, cron without secret 401). GitHub environment 'production' read back: required_reviewers dweb-org, can_admins_bypass false, branch policy main only, variables VERCEL_ORG_ID and VERCEL_PROJECT_ID. Workflow YAML parses. Not yet run end to end: VERCEL_TOKEN is not set (owner's step)."
     },
     {
-      "kind": "review",
+      "kind": "document",
       "ref": "reviewer-agent TASK-015",
       "environment": "local",
       "description": "First review: request changes (blocking: self-approval via shared dweb-org identity and admin bypass). Non-blocking: split jobs, token not as argument, DEP audit gap, APR-006 timestamp, Git-connection evidence. All addressed; self-approval accepted as risk by the owner."
     },
     {
-      "kind": "review",
+      "kind": "document",
       "ref": "reviewer-agent TASK-015 re-review",
       "environment": "local",
       "description": "Re-review (CQ-REVIEW-008): approve, no blocking. Non-blocking, left open: no curl retry in health checks; a second dispatch replaces a run waiting for approval (one pending run per concurrency group)."
