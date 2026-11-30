@@ -1,0 +1,52 @@
+{
+  "id": "TASK-017",
+  "title": "Migration, local TOTP, and test fixtures at aal2",
+  "objective": "Plan docs/superpowers/plans/2026-11-30-staff-accounts.md, Task 2: add role, display_name, setup and session columns to public.staff, make is_staff() require aal2, add staff_role(), staff_member_status() and staff_audit, turn TOTP on locally, and move test fixtures to aal2",
+  "type": "FEATURE",
+  "priority": "P1",
+  "complexity": "HIGH",
+  "effort": "M",
+  "work_status": "NOT_STARTED",
+  "proposed_solution": "Migration supabase/migrations/20261201000018_staff_accounts.sql: columns role (text not null, check admin/lector, no default), display_name (text not null, 1-80 characters), invited_at, removed_at, mfa_setup_until, sessions_valid_after (timestamptz, nullable); the existing row set to admin with the placeholder display name __OWNER_NAME__ (replaced by the owner when applying) and mfa_setup_until now() + 72 hours; FK staff_user_id_fkey replaced with on delete restrict; is_staff() true only for an active row (removed_at is null) at auth.jwt()->>'aal' = 'aal2'; new staff_role() and staff_member_status() (jsonb member, has_factor, setup_open); grant select (user_id, display_name, role) on public.staff to authenticated with policy staff_staff_select using is_staff(); staff_audit with RLS on, service role only. supabase/config.toml [auth.mfa.totp] enroll_enabled and verify_enabled true. signIn's membership check switches from is_staff() to staff_member_status().member, keeping the /inbox redirect (Task 4 adds the two-factor redirect). Every pgTAP file that inserts into public.staff or sets staff jwt claims is updated (rls, attachments, staff_rpc, attachment_rpc, storage_deletions): staff inserts state role and display_name, claims carry aal2. Test helpers totpCode (RFC 6238) and staffSession (creates, signs in, enrolls and verifies TOTP, returns an aal2 client) replace the integration fixtures' staff helpers.",
+  "acceptance_criteria": [
+    "staff.role has no default and its check rejects 'owner' (23514)",
+    "is_staff() is false at aal1, true at aal2, and false at aal2 once removed_at is set",
+    "staff_role() returns 'lector' for a lector at aal2 and null at aal1; staff_member_status() at aal1 returns member true for staff and member false for a non-staff user",
+    "As authenticated at aal2, select user_id, display_name, role from public.staff works; select removed_at and insert into public.staff raise 42501; authenticated and anon have no privilege on public.staff_audit",
+    "Deleting an auth.users row that has a staff row raises 23503 (FK restrict)",
+    "totpCode matches the RFC 6238 SHA-1 vectors (at = 59 gives 287082; at = 1111111109 gives 081804)",
+    "supabase test db, npm test, npm run test:integration and npm run check pass, with the behaviour asserted by the existing tests unchanged"
+  ],
+  "affected_files": [
+    "supabase/migrations/20261201000018_staff_accounts.sql",
+    "supabase/tests/staff_accounts.test.sql",
+    "supabase/config.toml",
+    "supabase/tests/rls.test.sql",
+    "supabase/tests/attachments.test.sql",
+    "supabase/tests/staff_rpc.test.sql",
+    "supabase/tests/attachment_rpc.test.sql",
+    "supabase/tests/storage_deletions.test.sql",
+    "src/server/auth-actions.ts",
+    "tests/helpers/totp.ts",
+    "tests/helpers/staff-session.ts",
+    "tests/unit/totp.test.ts",
+    "tests/integration/staff-actions.test.ts",
+    "tests/integration/login.test.ts",
+    "tests/integration/attachment-deletion.test.ts",
+    "tests/integration/attachments-view.test.ts"
+  ],
+  "approval_id": "APR-007",
+  "design_approval_id": "APR-007",
+  "requirement_ids": [
+    "REQ-009",
+    "REQ-011"
+  ],
+  "depends_on": [
+    "TASK-016"
+  ],
+  "tests": [
+    "supabase/tests/staff_accounts.test.sql",
+    "tests/unit/totp.test.ts"
+  ],
+  "evidence": []
+}

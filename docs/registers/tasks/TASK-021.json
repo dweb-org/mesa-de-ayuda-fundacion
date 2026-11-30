@@ -1,0 +1,47 @@
+{
+  "id": "TASK-021",
+  "title": "Account emails, link page, set password, forgot password",
+  "objective": "Plan docs/superpowers/plans/2026-11-30-staff-accounts.md, Task 6: send invitation and password reset emails from soporte with one-time links used only by a POST, let invited staff set a password, and let staff reset a forgotten password after the two-factor code",
+  "type": "FEATURE",
+  "priority": "P1",
+  "complexity": "HIGH",
+  "effort": "L",
+  "work_status": "NOT_STARTED",
+  "proposed_solution": "mail-templates.ts gains inviteEmail, passwordResetEmail and factorResetNoticeEmail in the existing branded layout. New account-links.ts (accountLink builds ${APP_URL}/cuenta/enlace#t=<hashed_token>&tipo=invite|recovery; sendAccountLink uses the service role generateLink and the Brevo mailer) and account-actions.ts (redeemAccountLink calls verifyOtp only on POST; setPassword requires 12 to 1024 characters, an active member, and aal2 for a member who already has a verified factor; requestPasswordReset always returns 'Si el correo corresponde a una cuenta, te enviamos un enlace.' and mails only an active member with a verified factor, limited per email+IP and per IP). Pages /cuenta/enlace (reads the fragment on the client, only a 'Continuar' button, drops the fragment with history.replaceState), /cuenta/contrasena and /cuenta/olvide.",
+  "acceptance_criteria": [
+    "The three templates: subject and text contain no email address; the link appears in text and HTML, HTML-escaped; the copy says the link expires in one hour and can be ignored if unexpected",
+    "Loading /cuenta/enlace does not consume the token (no server-side effect on GET); redeeming the same token twice fails the second time with 'El enlace ya se usó o venció.'",
+    "After an invite, setPassword with 11 characters is refused and with 12 or more redirects to /cuenta/segundo-factor",
+    "requestPasswordReset for an unknown email, a removed member and an invited member without a factor returns the same message without mail; for an active member with a factor, the same message and one mail",
+    "A recovery link then setPassword at aal1 is refused; after verifyCode (aal2) it is accepted and the old password no longer signs in",
+    "After 5 requests per 15 minutes per email+IP or 20 per IP, the same message is returned without mail",
+    "npm test, npm run test:integration and npm run check pass"
+  ],
+  "affected_files": [
+    "src/server/mail-templates.ts",
+    "src/server/account-links.ts",
+    "src/server/account-actions.ts",
+    "src/app/(staff)/cuenta/enlace/page.tsx",
+    "src/app/(staff)/cuenta/contrasena/page.tsx",
+    "src/app/(staff)/cuenta/olvide/page.tsx",
+    "tests/unit/mail-templates.test.ts",
+    "tests/integration/account-links.test.ts",
+    "docs/design/api-contract.md",
+    "docs/design/interface-spec.md"
+  ],
+  "approval_id": "APR-007",
+  "design_approval_id": "APR-007",
+  "requirement_ids": [
+    "REQ-010",
+    "REQ-012"
+  ],
+  "depends_on": [
+    "TASK-019",
+    "TASK-020"
+  ],
+  "tests": [
+    "tests/unit/mail-templates.test.ts",
+    "tests/integration/account-links.test.ts"
+  ],
+  "evidence": []
+}

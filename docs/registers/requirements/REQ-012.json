@@ -1,0 +1,9 @@
+{
+  "id": "REQ-012",
+  "source_ref": "docs/superpowers/specs/2026-11-30-staff-accounts-design.md",
+  "name": "Forgot password",
+  "description": "A staff member resets a forgotten password from the login page with email and Turnstile; the answer is always the same message; a recovery link is mailed only to an active member with a verified factor, and the new password is set only after the two-factor code is entered; requests are limited per IP and per email (spec 5.5)",
+  "priority": "P2",
+  "work_status": "NOT_STARTED",
+  "blocker": "Test cases not yet recorded: they are added as TC-029 onward with the tests, and listed here in TASK-023 (plan Task 8)"
+}
