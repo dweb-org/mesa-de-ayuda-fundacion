@@ -5,7 +5,8 @@ import "server-only";
 // request's own cookie session (never the service role for MFA), checks the
 // caller's step with codeStep() first, and signs out anyone who is not an
 // active member with a step open, or whose browser holds no code-step proof
-// for them (the login_pending cookie of a fresh password sign-in, R24). Codes are limited per user (mfa-limit.ts):
+// for them (the login_pending cookie of a fresh password sign-in or a
+// redeemed email link, R24). Codes are limited per user (mfa-limit.ts):
 // a slot is reserved before Supabase sees the code and given back when it is
 // accepted. Every refusal gets the same message. No code, secret or email is
 // logged. Contract: docs/design/api-contract.md.
@@ -95,7 +96,7 @@ export async function confirmFactor(_prev: FactorState, form: FormData): Promise
 /**
  * Checks the code of the caller's authenticator (field `code`). With
  * `siguiente=contrasena` it continues to /cuenta/contrasena (the password
- * reset, Task 6); any other value is ignored.
+ * reset, account-actions.ts); any other value is ignored.
  */
 export async function verifyCode(_prev: FactorState, form: FormData): Promise<FactorState> {
   const session = await getSupabaseSession();

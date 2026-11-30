@@ -99,3 +99,41 @@ export function ownerNotifyEmail(number: string, source: Source, kind: "nuevo" |
     html: layout(p(lead) + p("Revísala en la bandeja de entrada.")),
   };
 }
+
+// Staff account emails (spec §5.4, TASK-021). They hold no email address; the
+// link (built by account-links.ts) carries its token in the fragment.
+const LINK_EXPIRES = "El enlace vence en una hora y solo se puede usar una vez.";
+
+export function inviteEmail(name: string, link: string): Email {
+  const greeting = `Hola, ${name}:`;
+  const lead =
+    "Te invitaron a la mesa de ayuda de la Fundación Mujeres de Luz. Para crear tu contraseña y configurar la verificación en dos pasos, abre este enlace:";
+  const ignore = "Si no esperabas esta invitación, ignora este correo.";
+  return {
+    subject: "Te invitaron a la mesa de ayuda de la Fundación",
+    text: `${greeting}\n\n${lead}\n${link}\n\n${LINK_EXPIRES} ${ignore}` + SIGNATURE,
+    html: layout(p(greeting) + p(lead) + linkP(link) + p(LINK_EXPIRES) + p(ignore)),
+  };
+}
+
+export function passwordResetEmail(link: string): Email {
+  const lead =
+    "Pediste restablecer tu contraseña de la mesa de ayuda. Abre este enlace para elegir una nueva; antes te pediremos el código de tu aplicación de autenticación:";
+  const ignore = "Si no lo pediste, ignora este correo: tu contraseña no cambia.";
+  return {
+    subject: "Restablece tu contraseña de la mesa de ayuda",
+    text: `Hola:\n\n${lead}\n${link}\n\n${LINK_EXPIRES} ${ignore}` + SIGNATURE,
+    html: layout(p("Hola:") + p(lead) + linkP(link) + p(LINK_EXPIRES) + p(ignore)),
+  };
+}
+
+export function factorResetNoticeEmail(): Email {
+  const lead =
+    "Quien administra la mesa de ayuda restableció tu verificación en dos pasos. La próxima vez que entres con tu correo y contraseña, configura de nuevo la aplicación de autenticación.";
+  const unexpected = "Si no esperabas este cambio, avísale a quien administra la mesa de ayuda.";
+  return {
+    subject: "Se restableció tu verificación en dos pasos",
+    text: `Hola:\n\n${lead}\n\n${unexpected}` + SIGNATURE,
+    html: layout(p("Hola:") + p(lead) + p(unexpected)),
+  };
+}

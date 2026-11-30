@@ -19,8 +19,9 @@ import "server-only";
 //   - Code-step proof (ruling R24, TASK-020): the page and its actions also
 //     require a valid login_pending cookie naming the caller (codeStep()), so
 //     a code alone never opens a new staff session: it must follow a correct
-//     password (signIn) or, in Task 6, a redeemed email link. Both set it with
-//     setCodeStepProof(); onAal2 consumes it.
+//     password (signIn) or a redeemed email link (redeemAccountLink,
+//     account-actions.ts). Both set it with setCodeStepProof(); onAal2
+//     consumes it.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Factor, SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
@@ -38,7 +39,7 @@ export const LOGIN_PENDING_MAX_AGE_SECONDS = 600;
 /**
  * Proof that this browser just passed the first sign-in step for `userId`.
  * `keys` are the login failure slots signIn reserved (refunded when the code
- * is accepted); null when the proof comes from elsewhere (Task 6's email link).
+ * is accepted); null when the proof comes from a redeemed email link.
  */
 export type LoginPending = { userId: string; keys: { emailIp: string; email: string } | null };
 
@@ -140,7 +141,7 @@ export function readLoginPending(value: string | undefined, nowMs: number = Date
 /**
  * Sets the code-step proof for `pending.userId` (the signed login_pending
  * cookie, 10 minutes, path /cuenta). Call it only right after a fresh proof
- * of the first factor: signIn after a correct password, and Task 6 after
+ * of the first factor: signIn after a correct password, and redeemAccountLink after
  * redeeming an email link (with `keys: null`). Throws without
  * LOGIN_LIMIT_SECRET or where cookies cannot be set.
  */
