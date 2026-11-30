@@ -5,7 +5,16 @@ insert into auth.users (id, instance_id, aud, role, email)
 values
   ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'staff@example.com'),
   ('00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'otra@example.com');
-insert into public.staff (user_id, role, display_name) values ('00000000-0000-0000-0000-0000000000a1', 'admin', 'Staff Prueba');
+insert into public.staff (user_id, role, display_name, mfa_setup_until)
+values ('00000000-0000-0000-0000-0000000000a1', 'admin', 'Staff Prueba', now() + interval '72 hours');
+-- What Supabase Auth writes for an aal2 session (is_staff() checks both): a
+-- factor verified inside the setup window, and each user's session.
+insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at)
+values ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a1', 'prueba', 'totp', 'verified', now(), now());
+insert into auth.sessions (id, user_id, created_at, updated_at)
+values
+  ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000a1', now(), now()),
+  ('00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-0000000000a2', now(), now());
 
 insert into public.tickets (id, number, source, sender_kind, sender_ref, contact_name, contact_email, category, subject)
 values ('00000000-0000-0000-0000-0000000000b1', 'SOP-900001', 'reclutamiento', 'candidate', 'MDL-PRUEBA1', 'Persona Prueba', 'prueba@example.com', 'otro', 'Asunto de prueba');
@@ -38,7 +47,7 @@ reset role;
 
 -- authenticated but not staff
 set local role authenticated;
-set local request.jwt.claims to '{"sub":"00000000-0000-0000-0000-0000000000a2","role":"authenticated","aal":"aal2"}';
+set local request.jwt.claims to '{"sub":"00000000-0000-0000-0000-0000000000a2","role":"authenticated","aal":"aal2","session_id":"00000000-0000-0000-0000-0000000000e2"}';
 select is((select count(*)::int from public.tickets), 0, 'non-staff reads 0 tickets');
 select is((select count(*)::int from public.messages), 0, 'non-staff reads 0 messages');
 select is((select count(*)::int from public.ticket_events), 0, 'non-staff reads 0 ticket_events');
@@ -46,7 +55,7 @@ reset role;
 
 -- staff
 set local role authenticated;
-set local request.jwt.claims to '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated","aal":"aal2"}';
+set local request.jwt.claims to '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated","aal":"aal2","session_id":"00000000-0000-0000-0000-0000000000e1"}';
 select is((select count(*)::int from public.tickets), 1, 'staff reads tickets');
 select is((select count(*)::int from public.messages), 1, 'staff reads messages');
 select is((select count(*)::int from public.ticket_events), 1, 'staff reads ticket_events');

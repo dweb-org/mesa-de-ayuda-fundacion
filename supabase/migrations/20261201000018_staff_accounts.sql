@@ -8,9 +8,19 @@
 -- - staff.user_id -> auth.users becomes ON DELETE RESTRICT: deleting a staff
 --   member's user fails instead of erasing their name. Access is removed with
 --   removed_at, never by deleting the row or the user.
--- - is_staff() needs an active row AND an aal2 session. Every RLS policy uses
---   it, so every staff read now needs the second factor.
+-- - is_staff() needs an active row, an aal2 session, a verified factor created
+--   inside the person's 72-hour setup window (mfa_setup_until), and a session
+--   (auth.sessions, by the JWT's session_id) created at or after
+--   sessions_valid_after. Every RLS policy uses it, so every staff read needs
+--   the second factor, and the setup window and the session cutoff are
+--   enforced in the database, not only by the app (security review S1, S2).
 -- - staff_role(): the caller's role while is_staff() is true, else null.
+--
+-- is_staff() and staff_member_status() read auth.mfa_factors and
+-- auth.sessions as their owner (postgres, security definer). On the local
+-- stack postgres has SELECT on both. The hosted database must allow the same:
+-- to be verified before this migration is applied there (APR-007 excludes the
+-- hosted apply).
 -- - staff_member_status(): routing for the login steps before two-factor
 --   (member regardless of aal, verified factor, open setup window). It grants
 --   no data access.
@@ -48,7 +58,10 @@ alter table public.staff drop constraint staff_user_id_fkey;
 alter table public.staff
   add constraint staff_user_id_fkey foreign key (user_id) references auth.users (id) on delete restrict;
 
--- 5. is_staff(): active row and an aal2 session.
+-- 5. is_staff(): an active row, an aal2 session, a verified factor set up
+-- inside the 72-hour window ending at mfa_setup_until (null: no factor
+-- counts), and a live session created at or after sessions_valid_after. A
+-- missing or malformed session_id claim gives false, never an error.
 create or replace function public.is_staff()
 returns boolean
 language sql
@@ -57,11 +70,29 @@ security definer
 set search_path = ''
 as $$
   select coalesce((select auth.jwt() ->> 'aal'), '') = 'aal2'
-     and exists (select 1 from public.staff
-                 where user_id = (select auth.uid()) and removed_at is null);
+     and exists (
+       select 1 from public.staff s
+       where s.user_id = (select auth.uid())
+         and s.removed_at is null
+         and exists (
+           select 1 from auth.mfa_factors f
+           where f.user_id = s.user_id
+             and f.status = 'verified'
+             and f.created_at <= s.mfa_setup_until
+             and f.created_at >= s.mfa_setup_until - interval '72 hours')
+         and exists (
+           select 1 from auth.sessions se
+           where se.id = (select case
+                            when (auth.jwt() ->> 'session_id')
+                                 ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+                            then (auth.jwt() ->> 'session_id')::uuid
+                          end)
+             and se.user_id = (select auth.uid())
+             and se.created_at >= coalesce(s.sessions_valid_after, '-infinity'::timestamptz)));
 $$;
 
--- 6. The caller's role while is_staff() holds, else null.
+-- 6. The caller's role while is_staff() holds, else null (the same checks,
+-- by calling it).
 create function public.staff_role()
 returns text
 language sql
@@ -71,8 +102,7 @@ set search_path = ''
 as $$
   select s.role from public.staff s
   where s.user_id = (select auth.uid())
-    and s.removed_at is null
-    and coalesce((select auth.jwt() ->> 'aal'), '') = 'aal2';
+    and public.is_staff();
 $$;
 
 -- 7. Where the login steps send the caller, regardless of aal. For anyone

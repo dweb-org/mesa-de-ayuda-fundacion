@@ -149,6 +149,27 @@ describe("authorization", () => {
     expect(error).toBeNull();
     expect(data).toEqual([]);
   });
+
+  it("an aal2 session from before sessions_valid_after is refused at once (factor reset, removal)", async () => {
+    const member = await staffSession(db, { label: "cortado", role: "admin", run });
+    userIds.push(member.userId);
+    const t = await aTicket();
+    // Control: the same client works before the cutoff.
+    expect(await setStatus(member.client, t.number, "resolved")).toEqual({ ok: true });
+
+    const { error } = await db
+      .from("staff")
+      .update({ sessions_valid_after: new Date().toISOString() })
+      .eq("user_id", member.userId);
+    if (error) throw error;
+
+    expect(await setStatus(member.client, t.number, "closed")).toEqual({ ok: false, error: "forbidden" });
+    expect(await staffReply(member.client, t.number, "Nota", true)).toEqual({ ok: false, error: "forbidden" });
+    const { data, error: readError } = await member.client.from("tickets").select("id");
+    expect(readError).toBeNull();
+    expect(data).toEqual([]);
+    expect((await ticketRow(t.id))?.status).toBe("resolved");
+  });
 });
 
 describe("staffReply", () => {

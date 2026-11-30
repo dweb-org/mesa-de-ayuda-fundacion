@@ -1,5 +1,6 @@
 // A staff member's session at aal2 for integration tests (local stack only):
-// creates the Auth user, inserts the staff row, signs in with the password,
+// creates the Auth user, inserts the staff row with an open 72-hour setup
+// window (as an invite does), signs in with the password,
 // enrolls a TOTP factor and verifies it, so is_staff() holds (TASK-017).
 // Callers delete the staff row before the user (staff.user_id is ON DELETE
 // RESTRICT).
@@ -26,7 +27,13 @@ export async function staffSession(
   const userId = data.user.id;
   const { error: staffError } = await db
     .from("staff")
-    .insert({ user_id: userId, role: opts.role, display_name: `Prueba ${opts.label}` });
+    .insert({
+      user_id: userId,
+      role: opts.role,
+      display_name: `Prueba ${opts.label}`,
+      // is_staff() counts only a factor set up inside this window (as an invite opens it).
+      mfa_setup_until: new Date(Date.now() + 72 * 3600 * 1000).toISOString(),
+    });
   if (staffError) throw staffError;
 
   const client = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "", {
