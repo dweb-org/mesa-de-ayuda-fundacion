@@ -348,6 +348,27 @@ describe("forgot password", SLOW, () => {
     expect(RESET_LIMITS.perEmailIp).toEqual({ limit: 5, windowSeconds: 900 });
   });
 
+  it("after 3 requests per email in an hour from any IP: the same message, no mail (R28)", async () => {
+    expect(RESET_LIMITS.perEmail).toEqual({ limit: 3, windowSeconds: 3600 });
+    // Earlier tests in this file asked for this member's reset: start from a clean bucket.
+    const emailKey = resetLimitKeys(member.email, "any").email;
+    const { error } = await db.from("rate_limits").delete().eq("key", emailKey);
+    if (error) throw error;
+    for (let i = 0; i < 3; i++) {
+      ctx.headers = new Headers({ "x-forwarded-for": `198.51.100.${10 + i}` });
+      expect(await forgot(member.email)).toEqual({ message: RESET_MESSAGE });
+      await settle();
+    }
+    expect(ctx.mails).toHaveLength(3);
+    ctx.headers = new Headers({ "x-forwarded-for": "198.51.100.99" });
+    expect(await forgot(member.email.toUpperCase())).toEqual({ message: RESET_MESSAGE });
+    await settle();
+    expect(ctx.mails).toHaveLength(3);
+    // Every request from any IP was counted under the one email key.
+    expect(await bucketCount(emailKey)).toBeGreaterThanOrEqual(3);
+    expect(emailKey).not.toContain("olvide");
+  });
+
   it("after 20 requests per IP: the same message, no mail", async () => {
     const ip = ctx.headers.get("x-forwarded-for") ?? "";
     for (let i = 0; i < RESET_LIMITS.perIp.limit; i++) await forgot(`otro${i}.${run}@example.org`);

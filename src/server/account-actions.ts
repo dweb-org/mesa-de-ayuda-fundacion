@@ -103,8 +103,8 @@ export async function setPassword(_prev: PasswordState, form: FormData): Promise
 
 /**
  * "¿Olvidaste tu contraseña?" (fields `email`, `cf-turnstile-response`).
- * Always the same message. Turnstile first; then every request counts per IP
- * and per email+IP; within the limits, the lookup and the email run after the
+ * Always the same message. Turnstile first; then every request counts per IP,
+ * per email+IP and per email from any IP (R28); within the limits, the lookup and the email run after the
  * response, so neither the answer nor its timing says whether the email
  * belongs to anyone. Fails closed (no email) when a check is unavailable.
  */
@@ -115,9 +115,10 @@ export async function requestPasswordReset(_prev: ResetState, form: FormData): P
   if (!email.success) return done;
   try {
     const keys = resetLimitKeys(email.data, clientIp(await headers()));
-    const { perIp, perEmailIp } = RESET_LIMITS;
+    const { perIp, perEmailIp, perEmail } = RESET_LIMITS;
     if (!(await hitRateLimit(keys.ip, perIp.limit, perIp.windowSeconds))) return done;
     if (!(await hitRateLimit(keys.emailIp, perEmailIp.limit, perEmailIp.windowSeconds))) return done;
+    if (!(await hitRateLimit(keys.email, perEmail.limit, perEmail.windowSeconds))) return done;
   } catch (error) {
     console.error(`account: reset limit unavailable [${safeErrorCode(error)}]`);
     return done;

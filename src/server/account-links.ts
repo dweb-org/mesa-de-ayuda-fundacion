@@ -11,7 +11,7 @@ import "server-only";
 //     verified factor that counts (the in-window predicate of
 //     staff_member_status()); anyone else gets no email, so email access
 //     alone never leads to setting up an authenticator.
-//   - Limits: every request per email+IP and per IP, keys HMAC-SHA256 under
+//   - Limits: every request per email+IP, per IP and per email (R28), keys HMAC-SHA256 under
 //     LOGIN_LIMIT_SECRET (never the raw email or IP).
 // No token, email or password is logged.
 import { createHmac } from "node:crypto";
@@ -76,16 +76,19 @@ export async function sendAccountLink(
 export const RESET_LIMITS = {
   perEmailIp: { limit: 5, windowSeconds: 900 },
   perIp: { limit: 20, windowSeconds: 900 },
+  // From any IP (ruling R28): caps the reset emails one address can be sent.
+  perEmail: { limit: 3, windowSeconds: 3600 },
 } as const;
 
 /** The reset limit keys for one request (email trimmed and lowercased). Throws without LOGIN_LIMIT_SECRET. */
-export function resetLimitKeys(email: string, ip: string): { emailIp: string; ip: string } {
+export function resetLimitKeys(email: string, ip: string): { emailIp: string; ip: string; email: string } {
   const secret = loginLimitSecret();
   const hmac = (value: string) => createHmac("sha256", secret).update(value).digest("hex");
   const mail = email.trim().toLowerCase();
   return {
     ip: `login:reset-ip:${hmac(`reset-ip:${ip}`)}`,
     emailIp: `login:reset-emailip:${hmac(`reset-emailip:${mail}\n${ip}`)}`,
+    email: `login:reset-email:${hmac(`reset-email:${mail}`)}`,
   };
 }
 
