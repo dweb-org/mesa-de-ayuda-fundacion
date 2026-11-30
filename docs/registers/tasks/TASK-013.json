@@ -51,6 +51,9 @@
   "regression_risk": "LOW",
   "deletions": [],
   "approval_id": "APR-004",
+  "requirement_ids": [
+    "REQ-002"
+  ],
   "blocker": "docs/operations/deployment.md (Grants bullet) not yet edited: the file is uncommitted in the TASK-007 worktree (branch claude/mesa-ayuda-free-providers-e870e6); APR-004 allows the edit only once TASK-007 commits it",
   "authors": [
     "Claude session interesting-swanson-3f73d4 (TASK-013 author)"
@@ -63,7 +66,7 @@
       "description": "npx supabase@3.1.0 db reset (17 migrations) and test db passed: 14 files, 216 tests, service_role_grants.test.sql 19; public ACL and pg_default_acl dump identical before and after the migration (530 rows); with the grants and defaults revoked in a rolled-back transaction, the migration body restored 7/7 tables, 4/4 functions, both sequences and 3/3 default ACL types"
     },
     {
-      "kind": "review",
+      "kind": "document",
       "ref": "commit 63a20c4",
       "environment": "local",
       "description": "Independent review (CQ-REVIEW-003/004/006/007): APPROVE, no blocking comments; security pass PASS. Reviewer reran db reset and test db (14 files, 216 tests), re-ran migration 17 on the granted DB (ACL dump identical), and emulated a project with the setting off in rolled-back transactions: migrations 1-16 apply cleanly, service_role_grants.test.sql fails 19/19 without 17 and passes 19/19 with it. Acceptance criteria 1-6 met; 7 (nothing applied to hosted) not verifiable by the reviewer, needs owner attestation. Non-blocking: N1 migration comment says 'match the local stack' but tables get arwd, local has arwdDxtm (as approved); N2 RUN-2026-11-30-01 does not record the dump and revoke-and-rerun scripts; N3 the author's proof did not replay 1-16 (covered by the reviewer); N4 EXECUTE on the trigger function attachments_queue_files is harmless but not needed at fire time; N5 APR-004.json not in affected_files (owner register, acceptable)."
@@ -75,7 +78,7 @@
       "description": "Review fixes N1-N5: migration comments corrected (not an exact copy of the local stack; trigger function grant explained), no statement changed. Reproducible script recorded in full: migration 16 vs 17 dump identical (530 rows); re-run of 17 identical; setting-off emulation replaying migrations 1-16 applies cleanly and service_role_grants.test.sql fails 19/19, with 1-17 passes 19/19; local state unchanged after rollbacks; supabase test db 14 files, 216 tests PASS; trigger fires for service_role without EXECUTE on its function"
     },
     {
-      "kind": "review",
+      "kind": "document",
       "ref": "uncommitted changes on 63a20c4 (migration comments, TASK-013.json, RUN-2026-11-30-02.txt)",
       "environment": "local",
       "description": "Re-review (CQ-REVIEW-008): APPROVE, no blocking comments. N1-N5 resolved; migration SQL identical to 63a20c4 with comments stripped; reviewer extracted and reran the RUN-2026-11-30-02 script and the N4 probe with matching output; supabase test db 14 files, 216 tests PASS. Non-blocking: NB1 hosted-side claims ('38 grants', same function ACLs as hosted) are owner-attested, not verifiable from the repo (38 = 7 tables x 4 + 4 functions + 3 on case_links_issued_seq_seq + 3 on ticket_seq); NB2 the setting-off emulation models only postgres's default ACLs in public"
