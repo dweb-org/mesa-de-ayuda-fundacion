@@ -1,8 +1,10 @@
 "use server";
 import "server-only";
 // Staff Server Actions. Each is a public endpoint (SEC-NEXT-001): the core
-// function it calls checks the caller with is_staff() through the request's
-// own session and validates the input before any service-role write.
+// function it calls (staff.ts) checks the caller with staffCaller() through
+// the request's own session (active staff at aal2, via staff_role()), then
+// the role the action needs (spec §5.2), and validates the input before any
+// service-role write.
 import { refresh } from "next/cache";
 import type { TicketStatus } from "@/lib/ticket-labels";
 import * as staff from "./staff";

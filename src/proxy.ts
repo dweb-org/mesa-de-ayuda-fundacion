@@ -34,7 +34,8 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Staff routes, the login page and the root. Not the intake API, the case
-  // page or static files.
-  matcher: ["/", "/login", "/inbox/:path*", "/tickets/:path*"],
+  // Staff routes, the login page, the account pages (/cuenta: the two-factor
+  // step; only the session refresh, as some are for signed-out visitors) and
+  // the root. Not the intake API, the case page or static files.
+  matcher: ["/", "/login", "/inbox/:path*", "/tickets/:path*", "/cuenta/:path*"],
 };

@@ -1,5 +1,5 @@
 begin;
-select plan(37);
+select plan(41);
 
 -- TASK-017 (APR-007), spec 2026-11-30-staff-accounts-design.md §5.1: staff
 -- roles; is_staff() at aal2 with a factor set up inside the setup window and a
@@ -93,6 +93,9 @@ update auth.mfa_factors set created_at = now() - interval '73 hours' where id = 
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"00000000-0000-0000-0000-0000000005a2","role":"authenticated","aal":"aal2","session_id":"00000000-0000-0000-0000-0000000005e2"}';
 select is(public.is_staff(), false, 'a factor created before the window opened: not staff');
+-- has_factor uses the same window as is_staff() (R20), so login routing and
+-- is_staff() never disagree.
+select is(public.staff_member_status() ->> 'has_factor', 'false', 'a factor created before the window opened: not has_factor');
 reset role;
 update auth.mfa_factors set created_at = now() where id = '00000000-0000-0000-0000-0000000005f2';
 update public.staff set mfa_setup_until = now() - interval '1 hour' where user_id = '00000000-0000-0000-0000-0000000005a2';
@@ -100,11 +103,13 @@ set local role authenticated;
 set local request.jwt.claims to '{"sub":"00000000-0000-0000-0000-0000000005a2","role":"authenticated","aal":"aal2","session_id":"00000000-0000-0000-0000-0000000005e2"}';
 select is(public.is_staff(), false, 'a factor created after the window closed: not staff');
 select is(public.staff_role(), null, 'a factor created after the window closed: no role');
+select is(public.staff_member_status() ->> 'has_factor', 'false', 'a factor created after the window closed: not has_factor');
 reset role;
 update public.staff set mfa_setup_until = now() + interval '1 hour' where user_id = '00000000-0000-0000-0000-0000000005a2';
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"00000000-0000-0000-0000-0000000005a2","role":"authenticated","aal":"aal2","session_id":"00000000-0000-0000-0000-0000000005e2"}';
 select is(public.is_staff(), true, 'the same factor inside a window that is still open: staff');
+select is(public.staff_member_status() ->> 'has_factor', 'true', 'the same factor inside a window that is still open: has_factor');
 reset role;
 
 -- A non-member: not a member, and the other fields reveal nothing.
@@ -116,8 +121,8 @@ select is(public.is_staff(), false, 'a non-staff user at aal2 with a session is 
 select is((select count(*)::int from (select user_id from public.staff) s), 0, 'a non-staff user reads no staff row');
 reset role;
 
--- The admin's row has no setup window (null): has_factor follows the factor's
--- status, and no factor counts for is_staff.
+-- The admin's row has no setup window (null): no factor counts, for has_factor
+-- (R20) as for is_staff; an unverified factor never does.
 insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at)
 values ('00000000-0000-0000-0000-0000000005f1', '00000000-0000-0000-0000-0000000005a1', 'admin', 'totp', 'unverified', now(), now());
 set local role authenticated;
@@ -127,8 +132,17 @@ reset role;
 update auth.mfa_factors set status = 'verified' where id = '00000000-0000-0000-0000-0000000005f1';
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"00000000-0000-0000-0000-0000000005a1","role":"authenticated","aal":"aal1","session_id":"00000000-0000-0000-0000-0000000005e1"}';
-select is(public.staff_member_status(), '{"member": true, "has_factor": true, "setup_open": false}'::jsonb,
-  'a verified factor is has_factor; a null setup window is closed');
+select is(public.staff_member_status(), '{"member": true, "has_factor": false, "setup_open": false}'::jsonb,
+  'a verified factor with a null setup window is not has_factor; the window is closed');
+reset role;
+update public.staff set mfa_setup_until = now() + interval '1 hour' where user_id = '00000000-0000-0000-0000-0000000005a1';
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"00000000-0000-0000-0000-0000000005a1","role":"authenticated","aal":"aal1","session_id":"00000000-0000-0000-0000-0000000005e1"}';
+select is(public.staff_member_status(), '{"member": true, "has_factor": true, "setup_open": true}'::jsonb,
+  'the same verified factor inside an open window is has_factor');
+reset role;
+update public.staff set mfa_setup_until = null where user_id = '00000000-0000-0000-0000-0000000005a1';
+set local role authenticated;
 set local request.jwt.claims to '{"sub":"00000000-0000-0000-0000-0000000005a1","role":"authenticated","aal":"aal2","session_id":"00000000-0000-0000-0000-0000000005e1"}';
 select is(public.is_staff(), false, 'a null mfa_setup_until: no factor counts, not staff');
 select is(public.staff_role(), null, 'a null mfa_setup_until: no role');

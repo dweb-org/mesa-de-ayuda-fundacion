@@ -1,8 +1,10 @@
 // Staff login against the local Supabase stack (npm run test:integration):
-// the per-email+IP, per-email and per-IP limits run before Supabase sees the password, and
-// every refusal gets the same generic message. next/headers, next/navigation
-// and the cookie-bound session client are replaced; Auth and hit_rate_limit
-// are real.
+// Turnstile is checked first, then the per-email+IP, per-email and per-IP
+// limits run before Supabase sees the password, and every refusal gets the
+// same generic message. A right password leads to the two-factor step; the
+// reserved failure slots are given back only when the code is accepted
+// (TASK-019). next/headers, next/navigation, Turnstile and the cookie-bound
+// session client are replaced; Auth, MFA and hit_rate_limit are real.
 import { randomBytes, randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,8 +14,26 @@ const ctx = vi.hoisted(() => ({
   /** Headers handed to the next calls of headers(), one each (parallel attempts from different IPs). */
   queue: [] as Headers[],
   sessions: [] as unknown[],
+  /** When set, getSupabaseSession() returns this client (the code step continues the password step's session). */
+  current: null as unknown,
+  /** The browser's cookies as the actions set them (name -> value and options). */
+  cookies: new Map<string, { value: string; options: Record<string, unknown> }>(),
+  turnstile: true,
 }));
-vi.mock("next/headers", () => ({ headers: async () => ctx.queue.shift() ?? ctx.headers }));
+vi.mock("next/headers", () => ({
+  headers: async () => ctx.queue.shift() ?? ctx.headers,
+  cookies: async () => ({
+    get: (name: string) => (ctx.cookies.has(name) ? { name, value: ctx.cookies.get(name)?.value } : undefined),
+    set: (name: string, value: string, options: Record<string, unknown> = {}) => {
+      if (options.maxAge === 0) ctx.cookies.delete(name);
+      else ctx.cookies.set(name, { value, options });
+    },
+    delete: (name: string) => ctx.cookies.delete(name),
+  }),
+}));
+vi.mock("@/server/turnstile", () => ({
+  verifyTurnstile: vi.fn(async (token: unknown) => ctx.turnstile && typeof token === "string" && token.length > 0),
+}));
 vi.mock("next/navigation", () => ({
   redirect: (to: string) => {
     throw new Error(`redirect:${to}`);
@@ -21,6 +41,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/server/supabase-server", () => ({
   getSupabaseSession: async () => {
+    if (ctx.current) return ctx.current;
     const client = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "", {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });
@@ -30,8 +51,11 @@ vi.mock("@/server/supabase-server", () => ({
   },
 }));
 
+import { totpCode } from "../helpers/totp";
 import { signIn } from "@/server/auth-actions";
+import { confirmFactor, startFactorSetup, verifyCode } from "@/server/mfa-actions";
 import { LOGIN_LIMITS, loginLimitKeys } from "@/server/login-limit";
+import { verifyTurnstile } from "@/server/turnstile";
 import { hitRateLimit } from "@/server/tickets";
 import { getSupabaseAdmin } from "@/server/supabase-admin";
 
@@ -40,10 +64,11 @@ const run = randomUUID().slice(0, 8);
 const GENERIC = "Correo o contraseña incorrectos.";
 const userIds: string[] = [];
 
-function form(email: string, password: string): FormData {
+function form(email: string, password: string, turnstileToken: string | null = "token-de-prueba"): FormData {
   const f = new FormData();
   f.set("email", email);
   f.set("password", password);
+  if (turnstileToken !== null) f.set("cf-turnstile-response", turnstileToken);
   return f;
 }
 
@@ -51,10 +76,11 @@ function fromIp(ip: string) {
   ctx.headers = new Headers({ "x-forwarded-for": `${ip}, 10.0.0.1` });
 }
 
-async function attempt(email: string, password: string) {
+async function attempt(email: string, password: string, turnstileToken?: string | null) {
   ctx.sessions.length = 0;
+  ctx.cookies.clear();
   try {
-    return await signIn({ error: null, email: "" }, form(email, password));
+    return await signIn({ error: null, email: "" }, form(email, password, turnstileToken));
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("redirect:")) return error.message;
     throw error;
@@ -78,20 +104,62 @@ async function parallel(email: string, password: string, ips: string[]) {
   return { results, reached };
 }
 
-async function staffUser(label: string, staff = true) {
+type User = { email: string; password: string; userId: string; secret?: string };
+
+async function staffUser(label: string, staff = true): Promise<User> {
   const email = `${label}.${run}@example.org`;
   const password = randomBytes(18).toString("base64url");
   const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true });
   if (error) throw error;
   userIds.push(data.user.id);
   if (staff) {
-    // Password step only: signIn checks membership (staff_member_status), not aal2.
-    const { error: staffError } = await db
-      .from("staff")
-      .insert({ user_id: data.user.id, role: "admin", display_name: `Prueba ${label}` });
+    // A direct insert with an open setup window (as an invite opens it); the
+    // first full sign-in sets up the authenticator through the app (R16).
+    const { error: staffError } = await db.from("staff").insert({
+      user_id: data.user.id,
+      role: "admin",
+      display_name: `Prueba ${label}`,
+      mfa_setup_until: new Date(Date.now() + 72 * 3600 * 1000).toISOString(),
+    });
     if (staffError) throw staffError;
   }
-  return { email, password };
+  return { email, password, userId: data.user.id };
+}
+
+async function codeStep(action: () => Promise<unknown>): Promise<unknown> {
+  try {
+    return await action();
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("redirect:")) return error.message;
+    throw error;
+  }
+}
+
+/**
+ * A full staff sign-in: the password (to the two-factor step), then the code
+ * in the same session. The first one sets up the authenticator
+ * (startFactorSetup + confirmFactor); later ones enter a code (verifyCode).
+ * Returns where the code step sent the browser.
+ */
+async function signInFully(user: User): Promise<unknown> {
+  expect(await attempt(user.email, user.password)).toBe("redirect:/cuenta/segundo-factor");
+  ctx.current = ctx.sessions.at(-1);
+  try {
+    if (!user.secret) {
+      const setup = await startFactorSetup();
+      if (!setup.ok) throw new Error(`setup refused: ${setup.error}`);
+      user.secret = setup.secret;
+      const f = new FormData();
+      f.set("factorId", setup.factorId);
+      f.set("code", totpCode(setup.secret));
+      return await codeStep(() => confirmFactor({ error: null }, f));
+    }
+    const f = new FormData();
+    f.set("code", totpCode(user.secret));
+    return await codeStep(() => verifyCode({ error: null }, f));
+  } finally {
+    ctx.current = null;
+  }
 }
 
 async function clearLoginLimits() {
@@ -102,6 +170,9 @@ async function clearLoginLimits() {
 beforeAll(clearLoginLimits);
 beforeEach(() => {
   ctx.sessions.length = 0;
+  ctx.current = null;
+  ctx.turnstile = true;
+  vi.mocked(verifyTurnstile).mockClear();
 });
 afterAll(async () => {
   await clearLoginLimits();
@@ -120,7 +191,8 @@ async function bucketCount(key: string): Promise<number> {
   return (data ?? []).reduce((sum, r) => sum + (r.count as number), 0);
 }
 
-describe("staff login limits", () => {
+// A full sign-in now includes the two-factor step: more Auth round trips per case.
+describe("staff login limits", { timeout: 20_000 }, () => {
   it("are 5 failures per 15 minutes per email+IP, 60 per hour per email, and 20 attempts per 15 minutes per IP", () => {
     expect(LOGIN_LIMITS).toEqual({
       perEmailIp: { limit: 5, windowSeconds: 900 },
@@ -132,7 +204,7 @@ describe("staff login limits", () => {
   it("the right password signs in", async () => {
     fromIp("203.0.113.10");
     const user = await staffUser("ok");
-    expect(await attempt(user.email, user.password)).toBe("redirect:/inbox");
+    expect(await signInFully(user)).toBe("redirect:/inbox");
   });
 
   it("5 failures from one IP lock that email+IP (before Supabase, generic message); the same email from another IP still signs in", async () => {
@@ -149,7 +221,7 @@ describe("staff login limits", () => {
 
     // Another IP is not locked by them.
     fromIp("203.0.113.21");
-    expect(await attempt(user.email, user.password)).toBe("redirect:/inbox");
+    expect(await signInFully(user)).toBe("redirect:/inbox");
 
     // Keys are HMACs: no raw email or IP.
     const { data } = await db.from("rate_limits").select("key").like("key", "login:%");
@@ -167,7 +239,7 @@ describe("staff login limits", () => {
   it("a successful sign-in never counts towards the email+IP or email limits (its reserved slot is refunded)", async () => {
     fromIp("203.0.113.40");
     const user = await staffUser("success");
-    for (let i = 0; i < 3; i += 1) expect(await attempt(user.email, user.password)).toBe("redirect:/inbox");
+    for (let i = 0; i < 3; i += 1) expect(await signInFully(user)).toBe("redirect:/inbox");
     const keys = loginLimitKeys(user.email, "203.0.113.40");
     expect(await bucketCount(keys.emailIp)).toBe(0);
     expect(await bucketCount(keys.email)).toBe(0);
@@ -214,7 +286,7 @@ describe("staff login limits", () => {
     for (let i = 0; i < 3; i += 1) await hitRateLimit(keys.emailIp, 1000, LOGIN_LIMITS.perEmailIp.windowSeconds);
     fromIp(ip);
     expect(await attempt(user.email, "contraseña-equivocada")).toEqual({ error: GENERIC, email: user.email }); // 4th
-    expect(await attempt(user.email, user.password)).toBe("redirect:/inbox"); // reserved 5th, refunded
+    expect(await signInFully(user)).toBe("redirect:/inbox"); // reserved 5th, refunded with the code
     expect(await bucketCount(keys.emailIp)).toBe(4);
     expect(await attempt(user.email, "contraseña-equivocada")).toEqual({ error: GENERIC, email: user.email }); // 5th
     expect(reachedAuth()).toBe(true);
@@ -257,7 +329,7 @@ describe("staff login limits", () => {
     expect(reachedAuth()).toBe(false);
 
     ctx.headers = new Headers({ "x-real-ip": "198.51.100.8", "x-forwarded-for": "198.51.100.7" });
-    expect(await attempt(user.email, user.password)).toBe("redirect:/inbox");
+    expect(await signInFully(user)).toBe("redirect:/inbox");
   });
 
   it("a malformed email is refused with the same message and counts nothing", async () => {
@@ -279,5 +351,62 @@ describe("staff login limits", () => {
       process.env.LOGIN_LIMIT_SECRET = secret;
       spy.mockRestore();
     }
+  });
+
+  it("a missing or failed Turnstile check gets the generic message before any limit or Supabase", async () => {
+    fromIp("203.0.113.70");
+    const user = await staffUser("turnstile");
+    const keys = loginLimitKeys(user.email, "203.0.113.70");
+    expect(await attempt(user.email, user.password, null)).toEqual({ error: GENERIC, email: user.email });
+    expect(ctx.sessions).toHaveLength(0);
+    ctx.turnstile = false;
+    expect(await attempt(user.email, user.password)).toEqual({ error: GENERIC, email: user.email });
+    expect(ctx.sessions).toHaveLength(0);
+    expect(verifyTurnstile).toHaveBeenLastCalledWith("token-de-prueba");
+    expect(await bucketCount(keys.ip)).toBe(0);
+    expect(await bucketCount(keys.emailIp)).toBe(0);
+    expect(await bucketCount(keys.email)).toBe(0);
+  });
+
+  it("a right password leads to the two-factor step and still counts until the code is accepted", async () => {
+    fromIp("203.0.113.80");
+    const user = await staffUser("pending");
+    const keys = loginLimitKeys(user.email, "203.0.113.80");
+    expect(await attempt(user.email, user.password)).toBe("redirect:/cuenta/segundo-factor");
+    expect(await bucketCount(keys.emailIp)).toBe(1);
+    expect(await bucketCount(keys.email)).toBe(1);
+    // The reserved keys travel in a signed, httpOnly cookie for the code step.
+    const pending = ctx.cookies.get("login_pending");
+    expect(pending?.options).toMatchObject({ httpOnly: true, sameSite: "lax", maxAge: 600 });
+    expect(pending?.value).not.toContain("@");
+    // The session is at aal1: no staff access before the code.
+    const client = ctx.sessions.at(-1) as SupabaseClient;
+    expect((await client.rpc("is_staff")).data).toBe(false);
+  });
+
+  it("a removed member gets the generic message, keeps no session, and counts as one failure", async () => {
+    fromIp("203.0.113.90");
+    const user = await staffUser("removed");
+    const { error } = await db.from("staff").update({ removed_at: new Date().toISOString() }).eq("user_id", user.userId);
+    if (error) throw error;
+    expect(await attempt(user.email, user.password)).toEqual({ error: GENERIC, email: user.email });
+    expect(reachedAuth()).toBe(true);
+    const client = ctx.sessions.at(-1) as SupabaseClient;
+    expect((await client.auth.getSession()).data.session).toBeNull();
+    expect(ctx.cookies.has("login_pending")).toBe(false);
+    expect(await bucketCount(loginLimitKeys(user.email, "203.0.113.90").emailIp)).toBe(1);
+  });
+
+  it("a member with no authenticator and a closed setup window gets the generic message and keeps no session", async () => {
+    fromIp("203.0.113.91");
+    const user = await staffUser("closed");
+    const { error } = await db
+      .from("staff")
+      .update({ mfa_setup_until: new Date(Date.now() - 60_000).toISOString() })
+      .eq("user_id", user.userId);
+    if (error) throw error;
+    expect(await attempt(user.email, user.password)).toEqual({ error: GENERIC, email: user.email });
+    const client = ctx.sessions.at(-1) as SupabaseClient;
+    expect((await client.auth.getSession()).data.session).toBeNull();
   });
 });

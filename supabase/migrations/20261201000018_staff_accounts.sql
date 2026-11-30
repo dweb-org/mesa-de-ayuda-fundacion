@@ -105,9 +105,10 @@ as $$
     and public.is_staff();
 $$;
 
--- 7. Where the login steps send the caller, regardless of aal. For anyone
--- without an active row every field is false, so it says nothing about
--- non-members.
+-- 7. Where the login steps send the caller, regardless of aal. has_factor
+-- counts only a verified factor created inside the setup window, exactly as
+-- is_staff() does. For anyone without an active row every field is false, so
+-- it says nothing about non-members.
 create function public.staff_member_status()
 returns jsonb
 language sql
@@ -121,8 +122,12 @@ as $$
   )
   select jsonb_build_object(
     'member', exists (select 1 from me),
+    -- The same window as is_staff(), so routing never sends a member to the
+    -- code step with a factor is_staff() would not count (R20).
     'has_factor', exists (select 1 from me join auth.mfa_factors f on f.user_id = me.user_id
-                          where f.status = 'verified'),
+                          where f.status = 'verified'
+                            and f.created_at <= me.mfa_setup_until
+                            and f.created_at >= me.mfa_setup_until - interval '72 hours'),
     'setup_open', coalesce((select me.mfa_setup_until > now() from me), false)
   );
 $$;
