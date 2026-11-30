@@ -9,6 +9,10 @@ import "server-only";
 //     right password with a wrong code still counts as a failure). It holds
 //     the user id and the two HMAC keys (never an email or IP), signed with
 //     HMAC-SHA256 under LOGIN_LIMIT_SECRET, and expires after 10 minutes.
+//   - Single-use codes (ASVS: a TOTP code is accepted once): before Supabase
+//     sees a code, reserveCodeUse() takes the key `login:mfa-used:` + HMAC of
+//     the user id and the code, limit 1, never given back. Supabase alone
+//     accepts the same code again while it is valid (up to about 90 s).
 //   - signInStep(): which step a signed-in caller may take next (set up the
 //     authenticator, enter the code, or none), shared by signIn, the
 //     /cuenta/segundo-factor page and its actions so they never disagree.
@@ -17,6 +21,8 @@ import type { Factor, SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { loginLimitSecret } from "./env";
 import { safeErrorCode } from "./log-codes";
+import { getSupabaseAdmin } from "./supabase-admin";
+import { hitRateLimit } from "./tickets";
 
 export const MFA_LIMIT = { limit: 5, windowSeconds: 900 } as const;
 
@@ -30,6 +36,37 @@ const hmac = (secret: string, value: string) => createHmac("sha256", secret).upd
 /** The rate-limit key for one user's code attempts. Throws without LOGIN_LIMIT_SECRET. */
 export function mfaKey(userId: string): string {
   return `login:mfa:${hmac(loginLimitSecret(), `mfa:${userId}`)}`;
+}
+
+/** How long a used code stays refused (TOTP codes are valid for at most ~90 s). */
+export const MFA_USED_WINDOW_SECONDS = 90;
+
+/** The key that marks one code of one user as used. Throws without LOGIN_LIMIT_SECRET. */
+export function mfaUsedKey(userId: string, code: string): string {
+  return `login:mfa-used:${hmac(loginLimitSecret(), `mfa-used:${userId}|${code}`)}`;
+}
+
+/**
+ * True when this code of this user had not been tried before, and marks it
+ * as tried (right or wrong, never given back). hit_rate_limit counts in
+ * fixed windows, so a use just before a window boundary would not be seen
+ * from the next window: after the atomic hit, any other recent window
+ * holding the same key also refuses. Each request writes its own window and
+ * then reads the others, so of two requests racing across a boundary at
+ * least one sees the other. Throws when the counter is unavailable (the
+ * caller refuses).
+ */
+export async function reserveCodeUse(userId: string, code: string, nowMs: number = Date.now()): Promise<boolean> {
+  const key = mfaUsedKey(userId, code);
+  if (!(await hitRateLimit(key, 1, MFA_USED_WINDOW_SECONDS))) return false;
+  const since = new Date(nowMs - 3 * MFA_USED_WINDOW_SECONDS * 1000).toISOString();
+  const { data, error } = await getSupabaseAdmin()
+    .from("rate_limits")
+    .select("window_start")
+    .eq("key", key)
+    .gte("window_start", since);
+  if (error) throw new Error(`rate_limits lookup failed: ${error.code}`);
+  return (data ?? []).length <= 1;
 }
 
 const Payload = z.object({

@@ -128,7 +128,11 @@ Route `/equipo`. A table of staff members with name, email, role, two-factor sta
 
 A person who is not an active staff member, at any step, gets the same generic message and their session is signed out, exactly as `signIn` does today.
 
-**Two-factor code attempts are limited** with the existing `hit_rate_limit`: 5 failed codes per 15 minutes per user, then the generic message until the window ends. Keys are HMACs under `LOGIN_LIMIT_SECRET`, like the login keys.
+**Messages (TASK-019 review, ruling R22).** "The generic message" is one per step. The password step (step 1, including a failed Turnstile check, a limit, a non-member and a closed setup window) always answers "Correo o contraseña incorrectos.". The code step (steps 2 and 3) answers every refusal with one uniform message, "El código no es válido. Intenta de nuevo.": a wrong, malformed, already-used or over-the-limit code, a factor that is not the caller's, and a person who is not (or no longer) an active member or has no step open (who is also signed out). Reaching the code step already proves the password, so its own uniform message reveals nothing more, and the password text would mislead a real user there.
+
+**Two-factor code attempts are limited** with the existing `hit_rate_limit`: 5 failed codes per 15 minutes per user, then the code-step message until the window ends. Keys are HMACs under `LOGIN_LIMIT_SECRET`, like the login keys.
+
+**Codes are single-use** (TASK-019 review, ruling R23; ASVS L2). Supabase Auth accepts the same TOTP code again while it is valid, so before Supabase sees a code the server reserves the key `login:mfa-used:` + HMAC-SHA256 of `mfa-used:<user id>|<code>` under `LOGIN_LIMIT_SECRET` (limit 1, 90-second window, never given back), right or wrong. Because `hit_rate_limit` counts in fixed windows, a use recorded in another recent window of the same key also refuses the code. A code already tried gets the code-step message without reaching Supabase and **without spending one of the 5 failure slots**, so replaying an observed code cannot lock the person out.
 
 **Residual risk, recorded in the threat model:** during an open setup window, someone who knows the person's password could set up their own authenticator first. The window is 72 hours, opens only on an admin action, and the person sees an error at their own setup (a factor already exists) and tells the admin.
 

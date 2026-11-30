@@ -104,7 +104,25 @@ async function parallel(email: string, password: string, ips: string[]) {
   return { results, reached };
 }
 
-type User = { email: string; password: string; userId: string; secret?: string };
+type User = { email: string; password: string; userId: string; secret?: string; used: Set<string> };
+
+/**
+ * A code this user has not used yet: codes are single-use (TASK-019 fix
+ * round 1), so repeated sign-ins take the codes of the previous, current or
+ * next 30-second step, all of which Supabase accepts.
+ */
+function freshCode(user: User): string {
+  if (!user.secret) throw new Error("no authenticator yet");
+  const now = Date.now() / 1000;
+  for (const offset of [0, -30, 30]) {
+    const code = totpCode(user.secret, now + offset);
+    if (!user.used.has(code)) {
+      user.used.add(code);
+      return code;
+    }
+  }
+  throw new Error("no unused code in the accepted steps");
+}
 
 async function staffUser(label: string, staff = true): Promise<User> {
   const email = `${label}.${run}@example.org`;
@@ -123,7 +141,7 @@ async function staffUser(label: string, staff = true): Promise<User> {
     });
     if (staffError) throw staffError;
   }
-  return { email, password, userId: data.user.id };
+  return { email, password, userId: data.user.id, used: new Set<string>() };
 }
 
 async function codeStep(action: () => Promise<unknown>): Promise<unknown> {
@@ -138,7 +156,8 @@ async function codeStep(action: () => Promise<unknown>): Promise<unknown> {
 /**
  * A full staff sign-in: the password (to the two-factor step), then the code
  * in the same session. The first one sets up the authenticator
- * (startFactorSetup + confirmFactor); later ones enter a code (verifyCode).
+ * (startFactorSetup + confirmFactor); later ones enter a code (verifyCode),
+ * each time one not used before (codes are single-use).
  * Returns where the code step sent the browser.
  */
 async function signInFully(user: User): Promise<unknown> {
@@ -151,11 +170,11 @@ async function signInFully(user: User): Promise<unknown> {
       user.secret = setup.secret;
       const f = new FormData();
       f.set("factorId", setup.factorId);
-      f.set("code", totpCode(setup.secret));
+      f.set("code", freshCode(user));
       return await codeStep(() => confirmFactor({ error: null }, f));
     }
     const f = new FormData();
-    f.set("code", totpCode(user.secret));
+    f.set("code", freshCode(user));
     return await codeStep(() => verifyCode({ error: null }, f));
   } finally {
     ctx.current = null;

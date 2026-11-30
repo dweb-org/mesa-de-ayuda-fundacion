@@ -43,7 +43,7 @@ vi.mock("@/server/supabase-server", () => ({
 import { signIn } from "@/server/auth-actions";
 import { loginLimitKeys } from "@/server/login-limit";
 import { confirmFactor, startFactorSetup, verifyCode } from "@/server/mfa-actions";
-import { MFA_LIMIT, mfaKey } from "@/server/mfa-limit";
+import { MFA_LIMIT, MFA_USED_WINDOW_SECONDS, mfaKey, mfaUsedKey } from "@/server/mfa-limit";
 import { getSupabaseAdmin } from "@/server/supabase-admin";
 import { hitRateLimit } from "@/server/tickets";
 
@@ -105,14 +105,35 @@ function codeForm(code: string, extra: Record<string, string> = {}): FormData {
   return f;
 }
 
-/** A 6-digit code that is not valid for `secret` in any nearby 30-second step. */
+let wrongSeq = 0;
+/**
+ * A 6-digit code that is not valid for `secret` in any nearby 30-second step,
+ * different on every call (codes are single-use: a repeated wrong code would
+ * be refused as used, not as wrong).
+ */
 function wrongCode(secret: string): string {
   const now = Date.now() / 1000;
   const valid = new Set([-60, -30, 0, 30, 60].map((d) => totpCode(secret, now + d)));
-  for (let n = 0; ; n += 1) {
-    const code = String(n).padStart(6, "0");
+  for (;;) {
+    const code = String(wrongSeq++).padStart(6, "0");
     if (!valid.has(code)) return code;
   }
+}
+
+const usedCodes = new Map<string, Set<string>>();
+/** A right code not used before for `secret`: of the previous, current or next 30-second step. */
+function freshCode(secret: string): string {
+  const used = usedCodes.get(secret) ?? new Set<string>();
+  usedCodes.set(secret, used);
+  const now = Date.now() / 1000;
+  for (const offset of [0, -30, 30]) {
+    const code = totpCode(secret, now + offset);
+    if (!used.has(code)) {
+      used.add(code);
+      return code;
+    }
+  }
+  throw new Error("no unused code in the accepted steps");
 }
 
 async function bucketCount(key: string): Promise<number> {
@@ -223,18 +244,18 @@ describe("entering the code", SLOW, () => {
   it("a right code at aal1 reaches aal2 and /inbox; with siguiente=contrasena it goes to /cuenta/contrasena", async () => {
     const client = await aal1(member.email, member.password);
     expect(await aalOf(client)).toBe("aal1");
-    expect(await act(() => verifyCode({ error: null }, codeForm(totpCode(member.factorSecret))))).toBe("redirect:/inbox");
+    expect(await act(() => verifyCode({ error: null }, codeForm(freshCode(member.factorSecret))))).toBe("redirect:/inbox");
     expect(await aalOf(client)).toBe("aal2");
 
     ctx.current = member.client;
     expect(
       await act(() =>
-        verifyCode({ error: null }, codeForm(totpCode(member.factorSecret), { siguiente: "contrasena" })),
+        verifyCode({ error: null }, codeForm(freshCode(member.factorSecret), { siguiente: "contrasena" })),
       ),
     ).toBe("redirect:/cuenta/contrasena");
     // Any other value is ignored.
     expect(
-      await act(() => verifyCode({ error: null }, codeForm(totpCode(member.factorSecret), { siguiente: "//evil" }))),
+      await act(() => verifyCode({ error: null }, codeForm(freshCode(member.factorSecret), { siguiente: "//evil" }))),
     ).toBe("redirect:/inbox");
   });
 
@@ -246,15 +267,59 @@ describe("entering the code", SLOW, () => {
   });
 
   it("5 wrong codes, then the right one within 15 minutes is refused with the same message", async () => {
-    ctx.current = member.client;
+    // Its own member, so the right code below has never been used (it is
+    // refused by the limit, not as a replay).
+    const limited = await staffSession(db, { label: "mfa-limit", role: "lector", run });
+    sessions.push(limited);
+    ctx.current = limited.client;
     for (let i = 0; i < 5; i += 1) {
-      expect(await act(() => verifyCode({ error: null }, codeForm(wrongCode(member.factorSecret))))).toEqual({
+      expect(await act(() => verifyCode({ error: null }, codeForm(wrongCode(limited.factorSecret))))).toEqual({
         error: CODE_ERROR,
       });
     }
-    expect(await act(() => verifyCode({ error: null }, codeForm(totpCode(member.factorSecret))))).toEqual({
-      error: CODE_ERROR,
+    expect(await bucketCount(mfaKey(limited.userId))).toBe(5);
+    const spy = vi.spyOn(limited.client.auth.mfa, "challengeAndVerify");
+    const right = freshCode(limited.factorSecret);
+    expect(await act(() => verifyCode({ error: null }, codeForm(right)))).toEqual({ error: CODE_ERROR });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("a code is accepted once: the same code in another browser is refused before Supabase and spends no failure slot", async () => {
+    const once = await staffSession(db, { label: "mfa-once", role: "lector", run });
+    sessions.push(once);
+    const code = freshCode(once.factorSecret);
+    await aal1(once.email, once.password);
+    expect(await act(() => verifyCode({ error: null }, codeForm(code)))).toBe("redirect:/inbox");
+
+    const other = await aal1(once.email, once.password);
+    const spy = vi.spyOn(other.auth.mfa, "challengeAndVerify");
+    const before = await bucketCount(mfaKey(once.userId));
+    expect(await act(() => verifyCode({ error: null }, codeForm(code)))).toEqual({ error: CODE_ERROR });
+    expect(spy).not.toHaveBeenCalled();
+    expect(await aalOf(other)).toBe("aal1");
+    expect(await bucketCount(mfaKey(once.userId))).toBe(before);
+    // A replay in parallel: still at most one use per code.
+    const third = freshCode(once.factorSecret);
+    const results = await Promise.all([0, 1, 2].map(() => act(() => verifyCode({ error: null }, codeForm(third)))));
+    expect(results.filter((r) => r === "redirect:/inbox")).toHaveLength(1);
+  });
+
+  it("a code used in the previous rate-limit window is still refused (fixed-window boundary)", async () => {
+    const edge = await staffSession(db, { label: "mfa-edge", role: "lector", run });
+    sessions.push(edge);
+    const code = freshCode(edge.factorSecret);
+    // As if the code had been used just before the current 90-second window began.
+    const windowStart = Math.floor(Date.now() / 1000 / MFA_USED_WINDOW_SECONDS) * MFA_USED_WINDOW_SECONDS;
+    const { error } = await db.from("rate_limits").insert({
+      key: mfaUsedKey(edge.userId, code),
+      window_start: new Date((windowStart - MFA_USED_WINDOW_SECONDS) * 1000).toISOString(),
+      count: 1,
     });
+    if (error) throw error;
+    const client = await aal1(edge.email, edge.password);
+    const spy = vi.spyOn(client.auth.mfa, "challengeAndVerify");
+    expect(await act(() => verifyCode({ error: null }, codeForm(code)))).toEqual({ error: CODE_ERROR });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it("parallel codes cannot get past the limit: at most 5 reach Supabase", async () => {

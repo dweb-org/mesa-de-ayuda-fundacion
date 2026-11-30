@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   LOGIN_PENDING_MAX_AGE_SECONDS,
   MFA_LIMIT,
+  MFA_USED_WINDOW_SECONDS,
   mfaKey,
+  mfaUsedKey,
   readLoginPending,
   signLoginPending,
 } from "@/server/mfa-limit";
@@ -38,6 +40,25 @@ describe("mfaKey", () => {
     expect(mfaKey(USER)).not.toBe(a);
     vi.stubEnv("LOGIN_LIMIT_SECRET", "");
     expect(() => mfaKey(USER)).toThrow();
+  });
+});
+
+describe("mfaUsedKey (single-use codes)", () => {
+  it("is login:mfa-used: plus an HMAC-SHA256 of the domain-separated user id and code, kept 90 s", () => {
+    expect(MFA_USED_WINDOW_SECONDS).toBe(90);
+    const hmac = createHmac("sha256", SECRET).update(`mfa-used:${USER}|123456`).digest("hex");
+    expect(mfaUsedKey(USER, "123456")).toBe(`login:mfa-used:${hmac}`);
+    expect(mfaUsedKey(USER, "123456")).not.toContain("123456");
+    expect(mfaUsedKey(USER, "123456")).not.toContain(USER);
+  });
+
+  it("differs per code, per user, from the failure key, and with the secret", () => {
+    const a = mfaUsedKey(USER, "123456");
+    expect(mfaUsedKey(USER, "123457")).not.toBe(a);
+    expect(mfaUsedKey("0b8f2c1e-1d2a-4b3c-8d4e-5f6a7b8c9d0e", "123456")).not.toBe(a);
+    expect(a.slice("login:mfa-used:".length)).not.toBe(mfaKey(USER).slice("login:mfa:".length));
+    vi.stubEnv("LOGIN_LIMIT_SECRET", "z".repeat(40));
+    expect(mfaUsedKey(USER, "123456")).not.toBe(a);
   });
 });
 

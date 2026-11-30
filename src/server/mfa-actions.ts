@@ -20,6 +20,7 @@ import {
   MFA_LIMIT,
   mfaKey,
   readLoginPending,
+  reserveCodeUse,
   signInStep,
 } from "./mfa-limit";
 import { staffCaller } from "./staff";
@@ -112,13 +113,18 @@ export async function verifyCode(_prev: FactorState, form: FormData): Promise<Fa
 }
 
 /**
- * Tries one code within the per-user limit. The slot is reserved first
- * (atomically, so parallel codes cannot get past the limit) and given back
- * only when the code is accepted. Fails closed when the counter is down.
+ * Tries one code. First it must never have been tried for this user
+ * (reserveCodeUse: single use, so a seen code cannot be replayed in another
+ * browser). A replay is refused before the failure limit, so replaying a
+ * code cannot spend the person's 5 failure slots. Then a failure slot is
+ * reserved (atomically, so parallel codes cannot get past the limit) and
+ * given back only when Supabase accepts the code. Fails closed when the
+ * counter is down.
  */
 async function tryCode(session: SupabaseClient, userId: string, factorId: string, code: string): Promise<boolean> {
   let key: string;
   try {
+    if (!(await reserveCodeUse(userId, code))) return false;
     key = mfaKey(userId);
     if (!(await hitRateLimit(key, MFA_LIMIT.limit, MFA_LIMIT.windowSeconds))) return false;
   } catch (error) {

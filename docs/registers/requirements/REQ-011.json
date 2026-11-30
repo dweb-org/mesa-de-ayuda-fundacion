@@ -2,7 +2,7 @@
   "id": "REQ-011",
   "source_ref": "docs/superpowers/specs/2026-11-30-staff-accounts-design.md",
   "name": "Two-factor sign-in and Turnstile on login",
-  "description": "Every staff session needs a TOTP code: staff data is readable only at aal2 (is_staff()); login checks Turnstile before the login limits, then the password, then routes to authenticator setup (only inside the 72-hour setup window) or code entry; failed codes are limited to 5 per 15 minutes per user; every refusal shows the same generic message (spec 5.5)",
+  "description": "Every staff session needs a TOTP code: staff data is readable only at aal2 (is_staff()); login checks Turnstile before the login limits, then the password, then routes to authenticator setup (only inside the 72-hour setup window) or code entry; failed codes are limited to 5 per 15 minutes per user; each code is accepted once (single use, a replay spends no failure slot); every refusal at the password step shows the same generic message (\"Correo o contraseña incorrectos.\") and every refusal at the code step shows one uniform code-step message (\"El código no es válido. Intenta de nuevo.\"), a non-member being signed out at either step (spec 5.5, ruling R22)",
   "priority": "P1",
   "work_status": "NOT_STARTED",
   "blocker": "Test cases not yet recorded: they are added as TC-029 onward with the tests, and listed here in TASK-023 (plan Task 8)"
