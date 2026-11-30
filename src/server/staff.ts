@@ -55,10 +55,10 @@ const caseLink = (number: string, token: string) => `${appUrl()}/c/${number}#k=$
  * builder runs inside the try, so a bad APP_URL fails this send (the reply is
  * already stored) instead of failing the action and inviting a second reply.
  */
-async function trySend(to: string, build: () => { subject: string; text: string }): Promise<boolean> {
+async function trySend(to: string, build: () => { subject: string; text: string; html: string }): Promise<boolean> {
   try {
     const mail = build();
-    await withinBudget(mailSendBudgetMs(), () => sendMail(to, mail.subject, mail.text));
+    await withinBudget(mailSendBudgetMs(), () => sendMail(to, mail.subject, mail.text, mail.html));
     return true;
   } catch {
     return false;

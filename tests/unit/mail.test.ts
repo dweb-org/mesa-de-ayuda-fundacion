@@ -35,6 +35,17 @@ describe("sendMail", () => {
       text: "Texto",
     });
   });
+  it("sends the HTML part as the alternative when given", async () => {
+    Object.assign(process.env, {
+      SMTP_HOST: "smtp.example.org",
+      SMTP_PORT: "587",
+      SMTP_USER: "user",
+      SMTP_PASS: "pass",
+      MAIL_FROM: "soporte@example.org",
+    });
+    await sendMail("ana@example.org", "Asunto", "Texto", "<p>Texto</p>");
+    expect(sent).toHaveBeenLastCalledWith(expect.objectContaining({ text: "Texto", html: "<p>Texto</p>" }));
+  });
 });
 
 describe("SMTP transport security", () => {

@@ -1,0 +1,8 @@
+{
+  "id": "APR-003",
+  "approver": "Karina Vargas Rios",
+  "scope": ["TASK-013"],
+  "granted_at": "2026-11-30T00:00:00Z",
+  "expires_at": "2026-12-30T23:59:59Z",
+  "conditions": "Given in chat on 2026-11-30 ('Grant and build') for TASK-013: branded HTML emails reusing the reclutamiento email_html_layout. Worktree branch claude/reuse-email-template-reclutamiento-2a077b only; nothing pushed. No new dependency; no schema, contract or permission change. Files limited to TASK-013 affected_files plus the task/approval records and a test-run log under docs/test-runs/."
+}

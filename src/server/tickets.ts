@@ -144,12 +144,12 @@ async function sendIntakeEmails(
     (async () =>
       withinBudget(mailSendBudgetMs(), async () => {
         const mail = caseCreatedEmail(number, `${appUrl()}/c/${number}#k=${token}`);
-        await sendMail(email, mail.subject, mail.text);
+        await sendMail(email, mail.subject, mail.text, mail.html);
       }))(),
     (async () =>
       withinBudget(mailSendBudgetMs(), async () => {
         const mail = ownerNotifyEmail(number, source, "nuevo");
-        await sendMail(ownerNotifyAddress(), mail.subject, mail.text);
+        await sendMail(ownerNotifyAddress(), mail.subject, mail.text, mail.html);
       }))(),
   ]);
   if (toSender.status === "fulfilled") {

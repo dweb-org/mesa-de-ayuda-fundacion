@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { caseCreatedEmail, ownerNotifyEmail, staffReplyEmail } from "@/server/mail-templates";
 
 const LINK = "https://soporte.example.org/c/SOP-000123#k=abc";
+
+// The HTML layout loads the logo from APP_URL.
+beforeEach(() => {
+  vi.stubEnv("APP_URL", "https://soporte.example.org/");
+});
 
 describe("email copy (Spanish; never the case text)", () => {
   it("the staff-reply email tells the sender they have an answer", () => {
@@ -31,5 +36,38 @@ describe("email copy (Spanish; never the case text)", () => {
     expect(text).toContain("SOP-000123");
     expect(text).toContain("Reclutamiento");
     expect(text).not.toContain("http");
+  });
+});
+
+describe("HTML part (foundation layout from reclutamiento)", () => {
+  it("uses the foundation colors, logo and no-reply footer", () => {
+    const { html } = caseCreatedEmail("SOP-000123", LINK);
+    for (const color of ["#FFF6E8", "#730073", "#3A1233"]) expect(html).toContain(color);
+    expect(html).toContain('src="https://soporte.example.org/email/logo-fundacion-320.png"');
+    expect(html).toContain('alt="Fundación Mujeres de Luz"');
+    expect(html).toContain("no respondas a este correo");
+  });
+
+  it("links only the case link in the sender emails", () => {
+    for (const mail of [caseCreatedEmail("SOP-000123", LINK), staffReplyEmail("SOP-000123", LINK)]) {
+      const hrefs = [...mail.html.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1]);
+      expect(hrefs).toEqual([LINK]);
+      expect(mail.html).toContain("SOP-000123");
+    }
+  });
+
+  it("escapes interpolated values", () => {
+    const html = staffReplyEmail('<b>"x"</b>', 'https://e.org/"><script>').html;
+    expect(html).not.toContain("<b>");
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("&lt;b&gt;&quot;x&quot;&lt;/b&gt;");
+  });
+
+  it("owner notices carry no link", () => {
+    for (const kind of ["nuevo", "respuesta"] as const) {
+      const { html } = ownerNotifyEmail("SOP-000123", "voluntariado", kind);
+      expect(html).not.toContain("<a ");
+      expect(html).toContain("Voluntariado");
+    }
   });
 });
