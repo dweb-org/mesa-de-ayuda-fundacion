@@ -1,0 +1,155 @@
+run_id: RUN-2026-11-30-02
+tasks: TASK-013
+approval: APR-004
+session: TASK-013 author session (not a K082 verifier); fixes for review comments N1-N5 on 63a20c4
+purpose: reproducible grant checks (review N2, N3): idempotence at migration 16 vs 17 and on re-running 17; a fresh project with "Grant API access to new tables automatically" off, emulated by replaying the migrations in one rolled-back transaction, with service_role_grants.test.sql run against it with and without migration 17; plus the full pgTAP suite. Also the N4 trigger check.
+command: `TMPDIR=<scratch dir> bash check-grants.sh` (script reproduced in full below; run from the repository root); `npx supabase@3.1.0 test db`
+cwd: repository root (worktree interesting-swanson-3f73d4, branch claude/interesting-swanson-3f73d4)
+head_commit: 63a20c4
+code_state: 63a20c4 plus the uncommitted review fixes (migration 20261130000017 comments only, no statement changed)
+environment: local, Linux WSL2, node v24.22.3; local Supabase stack (Docker, supabase CLI 3.1.0), no data seeded; no cloud project contacted
+exit_code: 0
+summary: migration 16 vs 17 catalog dump identical (530 rows); re-running 17 identical; setting off with migrations 1-16: they apply without error and service_role_grants.test.sql fails 19 of 19; with 1-17: 19 of 19 ok; local state unchanged after the rollbacks; supabase test db 14 files, 216 tests PASS. Limitation: the emulation removes only postgres's default ACLs in public; anything else the hosted toggle changes is not modelled.
+
+--- check-grants.sh ---
+#!/usr/bin/env bash
+# TASK-013 grant checks against the LOCAL Supabase stack only. Run from the
+# repository root. Every experiment that changes grants or objects runs in one
+# psql session that ends in ROLLBACK. Needs: docker, npx supabase@3.1.0.
+set -euo pipefail
+DB=supabase_db_mesa-de-ayuda
+W=$(mktemp -d "${TMPDIR:-/tmp}/task013-grants.XXXXXX")
+echo "work dir: $W"
+psql_() { docker exec -i "$DB" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -qtA "$@"; }
+
+# Catalog dump: every ACL entry on tables, views, sequences and functions in
+# public (default ACL expanded where relacl/proacl is null), plus every
+# pg_default_acl row, as kind|objtype|object|grantor|grantee|privilege.
+cat > "$W/dump.sql" <<'SQL'
+select 'rel', c.relkind::text, c.relname, pg_get_userbyid(a.grantor),
+       case a.grantee when 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end, a.privilege_type
+from pg_class c join pg_namespace n on n.oid = c.relnamespace
+cross join lateral aclexplode(coalesce(c.relacl, acldefault(case when c.relkind = 'S' then 's' else 'r' end::"char", c.relowner))) a
+where n.nspname = 'public' and c.relkind in ('r', 'S', 'v', 'm', 'p')
+union all
+select 'fn', 'f', p.oid::regprocedure::text, pg_get_userbyid(a.grantor),
+       case a.grantee when 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end, a.privilege_type
+from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+cross join lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+where n.nspname = 'public'
+union all
+select 'defacl', d.defaclobjtype::text, coalesce(n.nspname, '<global>'), pg_get_userbyid(d.defaclrole),
+       case a.grantee when 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end, a.privilege_type
+from pg_default_acl d left join pg_namespace n on n.oid = d.defaclnamespace
+cross join lateral aclexplode(d.defaclacl) a
+order by 1, 2, 3, 4, 5, 6;
+SQL
+
+echo "== 1. idempotence: local stack at migration 16 vs 17"
+npx supabase@3.1.0 db reset --version 20261118000016 >/dev/null 2>&1
+psql_ < "$W/dump.sql" > "$W/at16.txt"
+npx supabase@3.1.0 db reset >/dev/null 2>&1
+psql_ < "$W/dump.sql" > "$W/at17.txt"
+if diff "$W/at16.txt" "$W/at17.txt"; then echo "identical: $(wc -l < "$W/at17.txt") rows"; else echo "DIFFERENT"; exit 1; fi
+
+echo "== 2. re-running migration 17 on the granted database"
+{ echo "begin;"; cat supabase/migrations/20261130000017_service_role_grants.sql; cat "$W/dump.sql"; echo "rollback;"; } | psql_ > "$W/rerun.txt"
+if diff "$W/at17.txt" "$W/rerun.txt"; then echo "identical: $(wc -l < "$W/rerun.txt") rows"; else echo "DIFFERENT"; exit 1; fi
+
+# Fresh project with "Grant API access to new tables automatically" off,
+# emulated in one transaction: drop this project's objects from public, remove
+# postgres's default grants in public for the API roles, restore the built-in
+# global EXECUTE-to-PUBLIC function default, then replay the migrations.
+cat > "$W/fresh.sql" <<'SQL'
+do $$ declare r record; begin
+  for r in select c.oid::regclass o from pg_class c join pg_namespace n on n.oid = c.relnamespace
+           where n.nspname = 'public' and c.relkind = 'r' loop execute format('drop table %s cascade', r.o); end loop;
+  for r in select c.oid::regclass o from pg_class c join pg_namespace n on n.oid = c.relnamespace
+           where n.nspname = 'public' and c.relkind = 'S' loop execute format('drop sequence %s cascade', r.o); end loop;
+  for r in select p.oid::regprocedure o from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'public' loop execute format('drop function %s cascade', r.o); end loop;
+  for r in select t.oid::regtype o from pg_type t join pg_namespace n on n.oid = t.typnamespace
+           where n.nspname = 'public' and t.typtype = 'e' loop execute format('drop type %s cascade', r.o); end loop;
+end $$;
+alter default privileges for role postgres in schema public revoke all on tables from service_role, anon, authenticated;
+alter default privileges for role postgres in schema public revoke all on sequences from service_role, anon, authenticated;
+alter default privileges for role postgres in schema public revoke all on functions from service_role, anon, authenticated;
+alter default privileges for role postgres grant execute on functions to public;
+select 'public objects left: ' || count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public';
+SQL
+TEST_BODY=$(sed '/^begin;$/d;/^rollback;$/d' supabase/tests/service_role_grants.test.sql)
+
+simulate() { # $1 = label, $2 = last migration to replay
+  { echo "begin;"; cat "$W/fresh.sql"
+    for f in supabase/migrations/*.sql; do
+      [[ $(basename "$f") > "$2" ]] && break; cat "$f"; echo; done
+    echo "create extension if not exists pgtap with schema extensions;"
+    echo "set search_path = public, extensions;"; echo "$TEST_BODY"; echo "rollback;"; } \
+  | psql_ > "$W/sim.txt" 2>&1
+  grep "public objects left" "$W/sim.txt"
+  echo "pgTAP ok: $(grep -c '^ok' "$W/sim.txt" || true), not ok: $(grep -c '^not ok' "$W/sim.txt" || true)"
+  grep "^# Looks like" "$W/sim.txt" || true
+  grep -E "^(ERROR|psql:)" "$W/sim.txt" || true
+}
+echo "== 3. setting off, migrations 1-16 replayed, then the pgTAP file (expect failures)"
+simulate "1-16" 20261118000016_attachment_cleanup.sql
+echo "== 4. setting off, migrations 1-17 replayed, then the pgTAP file (expect all ok)"
+simulate "1-17" 20261130000017_service_role_grants.sql
+
+echo "== 5. local state unchanged after the rolled-back simulations"
+psql_ < "$W/dump.sql" | diff -q "$W/at17.txt" - && echo "unchanged"
+
+--- check-grants.sh output ---
+work dir: <scratch dir>/task013-grants.RkeCmC
+== 1. idempotence: local stack at migration 16 vs 17
+identical: 530 rows
+== 2. re-running migration 17 on the granted database
+identical: 530 rows
+== 3. setting off, migrations 1-16 replayed, then the pgTAP file (expect failures)
+public objects left: 0
+pgTAP ok: 0, not ok: 19
+# Looks like you failed 19 tests of 19
+== 4. setting off, migrations 1-17 replayed, then the pgTAP file (expect all ok)
+public objects left: 0
+pgTAP ok: 19, not ok: 0
+== 5. local state unchanged after the rolled-back simulations
+unchanged
+
+--- supabase test db ---
+Target: local stack (127.0.0.1:54322)
+supabase/tests/attachment_rpc.test.sql ....... ok
+supabase/tests/attachments.test.sql .......... ok
+supabase/tests/default_privileges.test.sql ... ok
+supabase/tests/intake_erased.test.sql ........ ok
+supabase/tests/intake_notify_mark.test.sql ... ok
+supabase/tests/intake_rpc.test.sql ........... ok
+supabase/tests/numbering.test.sql ............ ok
+supabase/tests/rate_limit.test.sql ........... ok
+supabase/tests/rate_limit_refund.test.sql .... ok
+supabase/tests/requester_reply.test.sql ...... ok
+supabase/tests/rls.test.sql .................. ok
+supabase/tests/service_role_grants.test.sql .. ok
+supabase/tests/staff_rpc.test.sql ............ ok
+supabase/tests/storage_deletions.test.sql .... ok
+All tests successful.
+Files=14, Tests=216,  1 wallclock secs ( 0.19 usr  0.07 sys +  0.24 cusr  0.24 csys =  0.74 CPU)
+Result: PASS
+A new version of Supabase CLI is available: v3.4.0 (currently installed v3.1.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+
+--- N4: trigger function EXECUTE is not checked at fire time (psql as postgres, rolled back) ---
+begin;
+create table public.trg_probe (id int);
+grant all on public.trg_probe to service_role;
+create function public.trg_probe_fn() returns trigger language plpgsql set search_path='' as $$ begin return new; end $$;
+create trigger trg_probe_t before insert on public.trg_probe for each row execute function public.trg_probe_fn();
+revoke all on function public.trg_probe_fn() from service_role, public;
+select 'service_role can execute fn: ' || has_function_privilege('service_role','public.trg_probe_fn()','execute');
+set local role service_role;
+insert into public.trg_probe values (1);
+select 'insert as service_role fired trigger ok, rows=' || count(*) from public.trg_probe;
+reset role;
+rollback;
+output:
+service_role can execute fn: false
+insert as service_role fired trigger ok, rows=1

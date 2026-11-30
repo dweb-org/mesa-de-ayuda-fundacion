@@ -1,0 +1,39 @@
+run_id: RUN-2026-11-30-01
+tasks: TASK-013
+approval: APR-004
+session: TASK-013 author session (not a K082 verifier)
+purpose: explicit service_role grants (migration 20261130000017): local reset, pgTAP suite, idempotence on a database that already holds the grants, and a proof that the migration restores them when the platform defaults are absent
+command: `npx supabase@3.1.0 db reset`; `npx supabase@3.1.0 test db`; catalog dump of public table, sequence and function ACLs and all pg_default_acl rows (psql as postgres) before and after; revoke-and-rerun script in one transaction ending in ROLLBACK
+cwd: repository root (worktree interesting-swanson-3f73d4, branch claude/interesting-swanson-3f73d4)
+head_commit: 9d269b3
+code_state: 9d269b3 plus the uncommitted TASK-013 changes
+environment: local, Linux WSL2, node v24.22.3; local Supabase stack (Docker, supabase CLI 3.1.0); no data seeded; no cloud project contacted
+exit_code: 0
+summary: db reset applied 17 migrations (latest 20261130000017); supabase test db 14 files, 216 tests PASS (service_role_grants.test.sql 19, default_privileges.test.sql unchanged and passing); catalog dump before the reset (16 migrations) and after (17) identical, 530 rows, so no change for anon, authenticated, PUBLIC or service_role on a stack that already had the grants; revoke-and-rerun proof below, rolled back, after which the dump was again identical
+
+--- supabase test db ---
+Target: local stack (127.0.0.1:54322)
+supabase/tests/attachment_rpc.test.sql ....... ok
+supabase/tests/attachments.test.sql .......... ok
+supabase/tests/default_privileges.test.sql ... ok
+supabase/tests/intake_erased.test.sql ........ ok
+supabase/tests/intake_notify_mark.test.sql ... ok
+supabase/tests/intake_rpc.test.sql ........... ok
+supabase/tests/numbering.test.sql ............ ok
+supabase/tests/rate_limit.test.sql ........... ok
+supabase/tests/rate_limit_refund.test.sql .... ok
+supabase/tests/requester_reply.test.sql ...... ok
+supabase/tests/rls.test.sql .................. ok
+supabase/tests/service_role_grants.test.sql .. ok
+supabase/tests/staff_rpc.test.sql ............ ok
+supabase/tests/storage_deletions.test.sql .... ok
+All tests successful.
+Files=14, Tests=216,  2 wallclock secs ( 0.22 usr  0.10 sys +  0.33 cusr  0.24 csys =  0.89 CPU)
+Result: PASS
+A new version of Supabase CLI is available: v3.4.0 (currently installed v3.1.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+
+--- revoke-and-rerun proof (tables with S/I/U/D of 7; functions executable of 4; case_links_issued_seq_seq usage+select+update / ticket_seq update; postgres default ACL object types in public granting service_role of 3) ---
+baseline: tables=7 fns=4 seqs=true/true defacl=3
+setting_off: tables=0 fns=0 seqs=false/false defacl=0
+after_migration: tables=7 fns=4 seqs=true/true defacl=3
