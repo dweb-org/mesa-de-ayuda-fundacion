@@ -26,7 +26,7 @@
 |---|---|
 | Next.js app on Vercel (functions in `gru1`) | Intake API, case page, staff interface, cron routes |
 | Supabase (`sa-east-1`) | Postgres with row-level security, Auth for staff |
-| SMTP mailbox | The foundation's mailbox, used to email senders and the owner |
+| SMTP relay (Brevo) | Brevo's SMTP relay (`smtp-relay.brevo.com`, free plan), sending as `no-responder@avisos.fundacionmujeresdeluz.org`, used to email senders and the owner. Chosen 2026-11-30 because the hosting's mailboxes are off while the domain's mail is with Google Workspace (docs/operations/deployment.md) |
 | Cloudflare Turnstile | Bot check on the case page reply box |
 | The two PHP sites (external) | `reclutamiento` and `voluntariado`; call the intake API server to server |
 
@@ -45,7 +45,7 @@
 | Staff accounts | Supabase Auth, `staff` | The owner |
 | Secrets | Vercel environment variables, local `.env.local` (git-ignored) | The owner |
 
-Personal data is stored with providers outside Colombia (Supabase, Vercel). The data protection adviser must approve this before real data goes in.
+Personal data is stored or processed by providers outside Colombia (Supabase, Vercel, and Brevo for outgoing email: recipient address, subject with the case number, and the case link). The data protection adviser must approve this before real data goes in.
 
 ### Trust boundaries
 
@@ -53,7 +53,7 @@ Personal data is stored with providers outside Colombia (Supabase, Vercel). The 
 2. **Requester to case page and routes.** The only credential is the case token. A wrong, revoked or swapped token gets the same 404 as an unknown number. Links stay valid (owner decision, 2026-11-18): each email that carries a link (case created, staff reply) issues a new one and the earlier ones keep working; only "Reenviar enlace" revokes every earlier link, and retention deletes them with the ticket.
 3. **Browser to staff interface.** Supabase Auth session; only users listed in `staff` get in; RLS enforces it again in the database. Login attempts are rate-limited by the app before Supabase sees the password (section 4).
 4. **App server to database.** Requester access uses the service key, which exists only in `src/server/**`. `check:keys` fails the build if a client bundle references it.
-5. **App to SMTP.** Emails carry the ticket number and the link, never the answer text. Implicit TLS on port 465; on any other port STARTTLS is required (`requireTLS`), so the mailbox password never travels in clear.
+5. **App to SMTP.** Emails carry the ticket number and the link, never the answer text. Implicit TLS on port 465; on any other port STARTTLS is required (`requireTLS`), so the SMTP key never travels in clear. Brevo relays each email, so it can read the case link it carries: Brevo's click tracking must stay off (checked 2026-11-30: the link in a delivered email points straight to soporte). Brevo's IP allowlist for SMTP keys is off, because Vercel Hobby has no fixed outbound IP (owner decision, 2026-11-30); the SMTP key alone guards sending, so it is a Vercel secret and is rotated in Brevo if exposed.
 
 ### Entry points
 
