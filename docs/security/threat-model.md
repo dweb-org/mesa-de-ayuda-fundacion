@@ -3,7 +3,7 @@
 ## 1. Scope
 
 - **System:** the help desk for the foundation's recruitment and volunteering sites. Candidates, volunteers and recruitment managers send cases; the owner answers them in one place.
-- **Version:** 0.4 (2026-11-30: email through Brevo, with the SMTP relay asset, the processor and the exposed-SMTP-key threat; 0.3, 2026-11-18: owner follow-up decisions on the login limits and HSTS; 0.2: ASVS level chosen by the owner; login limits, HSTS and case-link rules updated in the final fix wave).
+- **Version:** 0.5 (2026-11-30: branded HTML emails and Brevo's open tracking, with the opener's IP address seen by Brevo and Vercel; 0.4, 2026-11-30: email through Brevo, with the SMTP relay asset, the processor and the exposed-SMTP-key threat; 0.3, 2026-11-18: owner follow-up decisions on the login limits and HSTS; 0.2: ASVS level chosen by the owner; login limits, HSTS and case-link rules updated in the final fix wave).
 - **Date:** 2026-11-30.
 - **Authors:** Claude (agent), for the owner.
 - **Reviewers:** to be named by the owner.
@@ -45,7 +45,7 @@
 | Staff accounts | Supabase Auth, `staff` | The owner |
 | Secrets | Vercel environment variables, local `.env.local` (git-ignored) | The owner |
 
-Personal data is stored or processed by providers outside Colombia (Supabase, Vercel, and Brevo for outgoing email: recipient address, subject with the case number, and the case link). The data protection adviser must approve this before real data goes in.
+Personal data is stored or processed by providers outside Colombia (Supabase; Vercel, which also sees the opener's IP address and the time of opening when an email loads its logo; and Brevo for outgoing email: recipient address, subject with the case number, the case link, and open events per recipient with the opener's IP address and time). The data protection adviser must approve this before real data goes in.
 
 ### Trust boundaries
 
@@ -53,7 +53,7 @@ Personal data is stored or processed by providers outside Colombia (Supabase, Ve
 2. **Requester to case page and routes.** The only credential is the case token. A wrong, revoked or swapped token gets the same 404 as an unknown number. Links stay valid (owner decision, 2026-11-18): each email that carries a link (case created, staff reply) issues a new one and the earlier ones keep working; only "Reenviar enlace" revokes every earlier link, and retention deletes them with the ticket.
 3. **Browser to staff interface.** Supabase Auth session; only users listed in `staff` get in; RLS enforces it again in the database. Login attempts are rate-limited by the app before Supabase sees the password (section 4).
 4. **App server to database.** Requester access uses the service key, which exists only in `src/server/**`. `check:keys` fails the build if a client bundle references it.
-5. **App to SMTP.** Emails carry the ticket number and the link, never the answer text. Implicit TLS on port 465; on any other port STARTTLS is required (`requireTLS`), so the SMTP key never travels in clear. Brevo relays each email, so it can read the case link it carries: Brevo's click tracking must stay off (checked 2026-11-30: the link in a delivered email points straight to soporte). Brevo's IP allowlist for SMTP keys is off, because Vercel Hobby has no fixed outbound IP (owner decision, 2026-11-30); the SMTP key alone guards sending, so it is a Vercel secret and is rotated in Brevo if exposed.
+5. **App to SMTP.** Emails carry the ticket number and the link, never the answer text. Implicit TLS on port 465; on any other port STARTTLS is required (`requireTLS`), so the SMTP key never travels in clear. Brevo relays each email, so it can read the case link it carries; the link must never be rewritten through a Brevo redirect. Checked 2026-11-30 for both formats: the plain-text email (SOP-000004) and, after the branded HTML emails went live (TASK-014), the raw source of SOP-000006, whose `href` points straight to soporte with no Brevo redirect. Brevo's open tracking is on: Brevo's Transactional settings (observed 2026-11-30) offer no switch to turn it off. Its pixel lets Brevo record, per recipient address, when each email is opened and from which IP address ("First opening" events). Its only option, anonymous tracking, was left off by the owner (2026-11-30). Per the retention settings observed 2026-11-30, Brevo keeps transactional logs for 1 month and stores no preview of the email body. The HTML email also loads the logo from `${APP_URL}/email/logo-fundacion-320.png`, which shows Vercel the opener's IP address and the time of opening, unless the mail client proxies images. Brevo's IP allowlist for SMTP keys is off, because Vercel Hobby has no fixed outbound IP (owner decision, 2026-11-30); the SMTP key alone guards sending, so it is a Vercel secret and is rotated in Brevo if exposed.
 
 ### Entry points
 
@@ -128,6 +128,6 @@ Brevo's IP allowlist for SMTP keys is off, because Vercel Hobby has no fixed out
 
 ### Open items
 
-- Adviser approval for storing and processing personal data with Supabase, Vercel and Brevo (outgoing email: recipient address, case number and case link). It must name image attachments (screenshots and photos, which may show other people's data; addendum §3, §5.6). `ATTACHMENTS_ENABLED` stays off until then (owner decision, addendum §9.2).
+- Adviser approval for storing and processing personal data with Supabase, Vercel and Brevo (outgoing email: recipient address, case number, case link, and open events per recipient with the opener's IP address and time; Vercel also sees the opener's IP address and time when the logo loads). It must name image attachments (screenshots and photos, which may show other people's data; addendum §3, §5.6). `ATTACHMENTS_ENABLED` stays off until then (owner decision, addendum §9.2).
 - Privacy policy texts on both sites naming the new processing, including image attachments (photos and screenshots sent from the case page, kept with the ticket and deleted with it).
 - The hosted Supabase project's Auth settings in Task 7: minimum password length 12, sign-up off, leaked-password protection at the paid plan.
