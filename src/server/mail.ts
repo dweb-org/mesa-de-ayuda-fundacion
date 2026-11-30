@@ -1,5 +1,5 @@
 import "server-only";
-// Outgoing mail over SMTP (the foundation's mailbox). Throws on failure.
+// Outgoing mail over SMTP (Brevo's relay in production; docs/operations/deployment.md). Throws on failure.
 import nodemailer, { type Transporter } from "nodemailer";
 import { mailEnv } from "./env";
 
@@ -21,7 +21,7 @@ export async function sendMail(to: string, subject: string, text: string): Promi
       host: env.SMTP_HOST,
       port: env.SMTP_PORT,
       // 465 is implicit TLS; any other port must upgrade with STARTTLS or fail,
-      // so the mailbox password never travels in clear.
+      // so the SMTP password (a Brevo SMTP key in production) never travels in clear.
       secure: env.SMTP_PORT === 465,
       requireTLS: env.SMTP_PORT !== 465,
       auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
