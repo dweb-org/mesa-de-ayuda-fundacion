@@ -48,6 +48,9 @@ Sources: Cloudflare's official docs, read on 2026-11-30 (Workers limits page mod
 | Cloudflare Email Service, free (email-routing) | Free plan sends "only to verified destination addresses" | Can't email the people who open cases |
 | Cloudflare R2 (r2/pricing) | 10 GB-month, 1M Class A and 10M Class B operations per month, free egress | Not needed while Storage stays on Supabase |
 | Vercel Hobby (itsfree.dev) | 1M function calls, "personal, non-commercial projects" | Testing only (spec) |
+| Vercel Hobby cron (vercel.com/docs/cron-jobs/usage-and-pricing, read 2026-11-30) | 100 cron jobs per project; "Once per day" minimum interval; precision "Per-hour (±59 min)"; cron jobs invoke functions with "the same usage and pricing limits" | The single daily job fits. It runs any time between 07:00 and 07:59 UTC. A job more frequent than daily cannot be added on Hobby |
+| Vercel Hobby duration (vercel.com/docs/functions/configuring-functions/duration, read 2026-11-30) | With Fluid compute (on by default for new projects): default 300 s, maximum 300 s. The figure without Fluid compute was not found | `maxDuration = 60` on the cron and attachment-confirm routes fits, provided Fluid compute is on for the project (check in the Vercel project settings) |
+| Vercel function request body (vercel.com/docs/functions/limitations, read 2026-11-30) | "up to 4.5 MB by default"; 20 MiB is a beta needing a Pro or Enterprise memory setting | Unaffected: photos go from the browser straight to Supabase Storage (addendum) |
 | Render free (itsfree.dev) | 750 instance hours/month; "Services sleep after 15 idle minutes" | A normal Node server, so `sharp` and `nodemailer` should run unchanged. Cold starts risk timeouts on case forwarding from the PHP sites |
 | Supabase Free (itsfree.dev, freetier.co) | 2 projects, 500 MB database, 1 GB storage, 5 GB egress | Testing. Pauses when inactive (spec; not stated by either site) |
 | Neon Free (itsfree.dev) | 0.5 GB per project; scales to zero after 5 idle minutes | Only matters if the app leaves Supabase |
@@ -98,3 +101,4 @@ PROPOSED, pending the owner's choice:
 |---|---|---|
 | 2026-11-30 | PROPOSED | Claude (agent) |
 | 2026-11-30 | PROPOSED, amended: the foundation's SureServer hosting (subdomain, DNS, cron slots, SMTP) added to the context and options; Cloudflare kept for Turnstile only, not DNS | Claude (agent) |
+| 2026-11-30 | PROPOSED, amended: Vercel Hobby cron, duration and request body limits checked on Vercel's docs and added to the facts table | Claude (agent) |
