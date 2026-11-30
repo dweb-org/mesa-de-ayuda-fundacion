@@ -85,7 +85,10 @@ async function staffUser(label: string, staff = true) {
   if (error) throw error;
   userIds.push(data.user.id);
   if (staff) {
-    const { error: staffError } = await db.from("staff").insert({ user_id: data.user.id });
+    // Password step only: signIn checks membership (staff_member_status), not aal2.
+    const { error: staffError } = await db
+      .from("staff")
+      .insert({ user_id: data.user.id, role: "admin", display_name: `Prueba ${label}` });
     if (staffError) throw staffError;
   }
   return { email, password };
@@ -102,6 +105,9 @@ beforeEach(() => {
 });
 afterAll(async () => {
   await clearLoginLimits();
+  // staff.user_id is ON DELETE RESTRICT: staff rows go before their users.
+  const { error: staffError } = await db.from("staff").delete().in("user_id", userIds);
+  if (staffError) throw staffError;
   for (const id of userIds) {
     const { error } = await db.auth.admin.deleteUser(id);
     if (error) throw error;

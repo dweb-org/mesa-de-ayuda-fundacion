@@ -12,6 +12,7 @@ import { sendMail } from "@/server/mail";
 import { deleteTicket, reissueLink, setStatus, staffReply } from "@/server/staff";
 import { getSupabaseAdmin } from "@/server/supabase-admin";
 import { hashToken } from "@/server/tokens";
+import { staffSession } from "../helpers/staff-session";
 
 const mail = vi.mocked(sendMail);
 const db = getSupabaseAdmin();
@@ -29,15 +30,17 @@ function sessionClient(): SupabaseClient {
 }
 
 async function signedIn(label: string, staff: boolean): Promise<SupabaseClient> {
+  if (staff) {
+    // Staff sessions are at aal2 (TOTP verified), as is_staff() requires.
+    const session = await staffSession(db, { label, role: "admin", run });
+    userIds.push(session.userId);
+    return session.client;
+  }
   const email = `${label}.${run}@example.org`;
   const password = randomBytes(24).toString("base64url");
   const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true });
   if (error) throw error;
   userIds.push(data.user.id);
-  if (staff) {
-    const { error: staffError } = await db.from("staff").insert({ user_id: data.user.id });
-    if (staffError) throw staffError;
-  }
   const client = sessionClient();
   const { error: signInError } = await client.auth.signInWithPassword({ email, password });
   if (signInError) throw signInError;
@@ -104,6 +107,9 @@ afterAll(async () => {
   if (error) throw error;
   const { error: eventsError } = await db.from("ticket_events").delete().in("actor", userIds.map((id) => `staff:${id}`));
   if (eventsError) throw eventsError;
+  // staff.user_id is ON DELETE RESTRICT: staff rows go before their users.
+  const { error: staffError } = await db.from("staff").delete().in("user_id", userIds);
+  if (staffError) throw staffError;
   for (const id of userIds) {
     const { error: userError } = await db.auth.admin.deleteUser(id);
     if (userError) throw userError;

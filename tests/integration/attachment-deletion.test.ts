@@ -4,7 +4,7 @@
 // leftovers. Storage failures are injected through a global fetch stub
 // (supabase-js resolves fetch at call time); every other call passes through.
 import { randomBytes, randomUUID } from "node:crypto";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import sharp from "sharp";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -29,11 +29,10 @@ import { runHousekeeping } from "@/server/housekeeping";
 import { signBody } from "@/server/signing";
 import { deleteTicket } from "@/server/staff";
 import { getSupabaseAdmin } from "@/server/supabase-admin";
+import { staffSession } from "../helpers/staff-session";
 
 const db = getSupabaseAdmin();
 const run = randomUUID().slice(0, 8);
-const URL_ = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-const ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 const SECRET = process.env.SUPPORT_SECRET_RECLUTAMIENTO ?? "";
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -94,20 +93,11 @@ const numbers: string[] = [];
 const refs: string[] = [];
 const eraseRequestIds: string[] = [];
 
+/** A staff session at aal2 (TOTP verified), as is_staff() requires. */
 async function signedInStaff(): Promise<SupabaseClient> {
-  const email = `staff.del.${run}@example.org`;
-  const password = randomBytes(24).toString("base64url");
-  const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true });
-  if (error) throw error;
-  userIds.push(data.user.id);
-  const { error: staffError } = await db.from("staff").insert({ user_id: data.user.id });
-  if (staffError) throw staffError;
-  const client = createClient(URL_, ANON_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  });
-  const { error: signInError } = await client.auth.signInWithPassword({ email, password });
-  if (signInError) throw signInError;
-  return client;
+  const session = await staffSession(db, { label: "staff.del", role: "admin", run });
+  userIds.push(session.userId);
+  return session.client;
 }
 
 let seq = 0;
@@ -295,6 +285,8 @@ afterAll(async () => {
   await db.from("ticket_events").delete().eq("kind", "housekeeping");
   await db.from("intake_requests").delete().in("request_id", eraseRequestIds);
   await db.from("rate_limits").delete().like("key", "erase:%");
+  // staff.user_id is ON DELETE RESTRICT: staff rows go before their users.
+  await db.from("staff").delete().in("user_id", userIds);
   for (const id of userIds) await db.auth.admin.deleteUser(id);
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();

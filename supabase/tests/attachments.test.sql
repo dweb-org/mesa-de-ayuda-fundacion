@@ -5,7 +5,7 @@ insert into auth.users (id, instance_id, aud, role, email)
 values
   ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'staff@example.com'),
   ('00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'otra@example.com');
-insert into public.staff (user_id) values ('00000000-0000-0000-0000-0000000000a1');
+insert into public.staff (user_id, role, display_name) values ('00000000-0000-0000-0000-0000000000a1', 'admin', 'Staff Prueba');
 
 insert into public.tickets (id, number, source, sender_kind, sender_ref, contact_name, contact_email, category, subject)
 values ('00000000-0000-0000-0000-0000000000b1', 'SOP-900001', 'reclutamiento', 'candidate', 'MDL-PRUEBA1', 'Persona Prueba', 'prueba@example.com', 'otro', 'Asunto de prueba');
@@ -47,13 +47,13 @@ reset role;
 
 -- authenticated, non-staff
 set local role authenticated;
-set local request.jwt.claims to '{"sub":"00000000-0000-0000-0000-0000000000a2","role":"authenticated"}';
+set local request.jwt.claims to '{"sub":"00000000-0000-0000-0000-0000000000a2","role":"authenticated","aal":"aal2"}';
 select is((select count(*)::int from public.attachments), 0, 'non-staff reads 0 attachments');
 reset role;
 
 -- staff
 set local role authenticated;
-set local request.jwt.claims to '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}';
+set local request.jwt.claims to '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated","aal":"aal2"}';
 select is((select count(*)::int from storage.objects where bucket_id in ('attachments-incoming', 'attachments')), 0, 'staff reads no object of either bucket');
 select is((select count(*)::int from public.attachments), 1, 'staff reads attachments');
 select throws_ok(

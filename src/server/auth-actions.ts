@@ -8,12 +8,12 @@ import "server-only";
 // (so parallel attempts cannot get past them) and given back after a
 // successful staff sign-in: a success never counts. Over a limit, or for a
 // user outside `staff`, the answer is the same message as a wrong password. Contract: docs/design/api-contract.md.
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { safeErrorCode } from "./log-codes";
 import { clientIp, LOGIN_LIMITS, loginLimitKeys } from "./login-limit";
-import { staffUserId } from "./staff";
 import { getSupabaseSession } from "./supabase-server";
 import { hitRateLimit, refundRateLimit } from "./tickets";
 
@@ -44,6 +44,20 @@ async function reserveLoginLimits(email: string): Promise<Keys | null> {
   }
 }
 
+/**
+ * Whether the signed-in caller has an active staff row. Checked with
+ * staff_member_status(), not is_staff(): right after the password the session
+ * is at aal1, and is_staff() needs aal2 (TASK-017). Fails closed.
+ */
+async function isStaffMember(session: SupabaseClient): Promise<boolean> {
+  const { data, error } = await session.rpc("staff_member_status");
+  if (error) {
+    console.error(`login: membership check failed [${safeErrorCode(error)}]`);
+    return false;
+  }
+  return (data as { member?: unknown } | null)?.member === true;
+}
+
 /** Gives the reserved failure slots back after a successful staff sign-in. */
 async function refundLoginFailures(keys: Keys): Promise<void> {
   const { perEmailIp, perEmail } = LOGIN_LIMITS;
@@ -65,7 +79,7 @@ export async function signIn(_prev: LoginState, form: FormData): Promise<LoginSt
   if (!keys) return { error: LOGIN_ERROR, email: input.data.email };
   const session = await getSupabaseSession();
   const { error } = await session.auth.signInWithPassword(input.data);
-  if (error || !(await staffUserId(session))) {
+  if (error || !(await isStaffMember(session))) {
     // A user outside `staff` signed in with a valid password: no session may
     // stay behind, and the reserved slot stays counted as a failure.
     if (!error) {
