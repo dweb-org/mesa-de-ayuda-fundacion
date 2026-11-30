@@ -1,0 +1,58 @@
+{
+  "id": "TASK-015",
+  "title": "One-click approved production deploy (GitHub Actions)",
+  "objective": "Replace the hand-run Vercel CLI deploy with a GitHub Actions workflow that a person starts and a required reviewer approves, keeping production deploys human-authorized (GOV-AUTH-006).",
+  "type": "INFRASTRUCTURE",
+  "priority": "P3",
+  "complexity": "LOW",
+  "effort": "S",
+  "work_status": "IN_REVIEW",
+  "proposed_solution": ".github/workflows/deploy-production.yml: workflow_dispatch only; two jobs run only for refs/heads/main: 'check' (npm ci, npm run check; no environment, no secret) and 'deploy' (needs check; fresh runner, no npm ci or npm cache); GitHub environment 'production' with a required reviewer (dweb-org), admin bypass off and deployment branches limited to main; permissions contents: read; npm ci and npm run check, deploy runs npx vercel@65.4.0 deploy --prod with VERCEL_TOKEN read from the environment (not an argument) (environment secret) and VERCEL_ORG_ID / VERCEL_PROJECT_ID (environment variables); then read-only health checks (/login 200, email logo 200, unsigned intake 401, cron without secret 401). No ticket is created and no email is sent; scripts/smoke.mjs stays manual, so the reclutamiento signing secret is not stored in GitHub. The Vercel project stays without a Git connection, so merges do not deploy. docs/operations/deployment.md documents the workflow and records the 2026-11-30 deploy of 52e70eb.",
+  "acceptance_criteria": [
+    "The workflow has no trigger other than workflow_dispatch and its job is skipped for any ref other than main",
+    "The job uses the 'production' environment, which requires approval by a named reviewer and allows only main",
+    "The Vercel token is a secret of the production environment and is never printed; the workflow has contents: read only",
+    "A run deploys main to Vercel production and fails if any health check does not return the expected code",
+    "deployment.md describes the workflow, the one-time setup (token, IDs, environment) and keeps the manual CLI route as fallback"
+  ],
+  "affected_files": [
+    ".github/workflows/deploy-production.yml",
+    "docs/operations/deployment.md",
+    "docs/registers/dependencies/DEP-vercel-cli.json"
+  ],
+  "approval_id": "APR-006",
+  "requirement_ids": [],
+  "depends_on": [],
+  "tests": [],
+  "evidence": [
+    {
+      "kind": "manual_check",
+      "ref": "docs/operations/deployment.md",
+      "environment": "production (read-only)",
+      "description": "2026-11-30: the four health-check URLs return the expected codes on https://soporte.fundacionmujeresdeluz.org (/login 200, email logo 200, unsigned intake 401, cron without secret 401). GitHub environment 'production' read back: required_reviewers dweb-org, can_admins_bypass false, branch policy main only, variables VERCEL_ORG_ID and VERCEL_PROJECT_ID. Workflow YAML parses. Not yet run end to end: VERCEL_TOKEN is not set (owner's step)."
+    },
+    {
+      "kind": "review",
+      "ref": "reviewer-agent TASK-015",
+      "environment": "local",
+      "description": "First review: request changes (blocking: self-approval via shared dweb-org identity and admin bypass). Non-blocking: split jobs, token not as argument, DEP audit gap, APR-006 timestamp, Git-connection evidence. All addressed; self-approval accepted as risk by the owner."
+    },
+    {
+      "kind": "review",
+      "ref": "reviewer-agent TASK-015 re-review",
+      "environment": "local",
+      "description": "Re-review (CQ-REVIEW-008): approve, no blocking. Non-blocking, left open: no curl retry in health checks; a second dispatch replaces a run waiting for approval (one pending run per concurrency group)."
+    }
+  ],
+  "authors": [
+    "Claude (session on branch claude/approved-prod-deploy)"
+  ],
+  "reviewers": [
+    "reviewer-agent TASK-015",
+    "reviewer-agent TASK-015 re-review"
+  ],
+  "risks": [
+    "Accepted risk (owner decision in chat, 2026-11-30, 'Accept risk on record'): the production environment's only required reviewer is dweb-org, which is also the GitHub identity agent sessions use, so an agent holding that token could dispatch the workflow and approve its own pending deployment through the API. Kept as is; the control is procedural: agents never approve a pending deployment and never dispatch the workflow without the owner's explicit go-ahead for that deploy. Revisit by giving agents a fine-grained token without Actions and Deployments write, or by adding a human-only reviewer account."
+  ],
+  "reviewer": "reviewer-agent TASK-015 re-review"
+}

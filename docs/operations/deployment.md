@@ -70,7 +70,23 @@ Names only; values live in Vercel.
 
 ## Deploying
 
-Production deploys are manual (GOV-AUTH-006). From a clean export of `main`:
+Production deploys always need a person (GOV-AUTH-006). The Vercel project has no Git connection, so merging to `main` deploys nothing.
+
+### Approved workflow (TASK-015)
+
+GitHub → Actions → **Deploy to production** → Run workflow (branch `main`). A `check` job runs `npm ci` and `npm run check` with no secret. The `deploy` job then waits in the `production` environment until a required reviewer approves it, and on a fresh runner (no `npm ci`) deploys with `vercel@65.4.0 deploy --prod` (token read from the environment) and runs read-only health checks: `/login` 200, `/email/logo-fundacion-320.png` 200, unsigned intake 401, `/api/cron/daily` without the secret 401. It creates no ticket and sends no email; run the smoke test below by hand when needed. The job is skipped for any branch other than `main`.
+
+One-time setup, in the repository settings (Environments → `production`):
+
+- Required reviewer: `dweb-org`. Admin bypass: off. Deployment branches: `main` only.
+- Variables: `VERCEL_ORG_ID` (`team_FNJN1ktsxryfVEXJYXEkLVBB`) and `VERCEL_PROJECT_ID` (`prj_CgaTzhftrxBc6w18T15Ue17VeTal`); identifiers, not secrets.
+- Secret: `VERCEL_TOKEN`, a token the owner creates in the Vercel account (scope: team `fundacion-mujeres-de-luz`, with an expiry) and pastes into GitHub. Rotate it like the other secrets; if it is exposed, delete it in Vercel.
+
+**Accepted risk (owner, 2026-11-30, APR-006):** `dweb-org` is both the only reviewer and the GitHub identity agent sessions use, so an agent could start a run and approve it through the API. The rule is procedural: agents never approve a pending deployment, and never start this workflow without the owner's go-ahead for that deploy. To close it technically, give agents a fine-grained token without Actions and Deployments write, or add a human-only reviewer account.
+
+### Manual fallback
+
+From a clean export of `main`:
 
 ```bash
 git archive origin/main | tar -x -C <empty dir>
@@ -80,6 +96,13 @@ vercel deploy --prod
 ```
 
 `vercel link` and `vercel deploy` need a Vercel CLI login to the foundation account. On this machine it is kept apart from other accounts with `-Q ~/.vercel-fundacion`.
+
+`vercel link` writes a `.env.local` with the project's environment values into the export directory; delete it after the deploy.
+
+### Deploy history
+
+- 2026-11-30: `9d269b3` (first deploy). Vercel lists two more production deploys that day before `52e70eb`; their commits are not recorded here.
+- 2026-11-30: `52e70eb` (branded HTML emails, TASK-014), manual CLI route, owner's go-ahead in chat. Smoke test exit 0: intake 201 `SOP-000005` (synthetic, `SMOKE_EMAIL` = the owner notice address), wrong token 404; email logo 200.
 
 ## Smoke test
 
