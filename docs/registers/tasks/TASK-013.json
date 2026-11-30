@@ -1,57 +1,90 @@
 {
   "id": "TASK-013",
-  "title": "Branded HTML emails reusing the reclutamiento layout",
-  "objective": "Send every help-desk email with the Fundación Mujeres de Luz look already used by reclutamiento (projects/reclutamiento/app/api/mailer.php, email_html_layout): cream background, purple #730073 top band, logo, #3A1233 text, footer.",
-  "type": "FEATURE",
-  "priority": "P3",
+  "title": "Explicit service_role grants migration",
+  "objective": "A fresh Supabase project gets the service_role privileges the app needs from the migrations alone, whether or not 'Grant API access to new tables automatically' was on at project creation",
+  "description": "Found 2026-11-30 while deploying TASK-007 to the hosted project (ref rhfjinxamvzzscbexplm): migrations 20261118000001-16 rely on the platform default privileges that grant new objects in public to service_role. The hosted project was created with that setting off, so intake failed with hit_rate_limit:42501. The hosted database was fixed by hand under APR-003 (amended 2026-11-30) to the same SELECT, INSERT, UPDATE, DELETE, EXECUTE and sequence grants as the local stack (38 grants by catalog comparison); the local stack additionally gives service_role TRUNCATE, REFERENCES, TRIGGER and MAINTAIN on the tables through the platform default, which the app does not use and this task does not grant. This task makes the same grants explicit in the repository.",
+  "type": "BUGFIX",
+  "domain": "DB",
+  "priority": "P1",
+  "priority_rationale": "Any new project (staging, rebuild, disaster recovery) created with the setting off breaks intake until fixed by hand",
   "complexity": "LOW",
   "effort": "S",
-  "work_status": "VERIFIED",
-  "proposed_solution": "Port email_html_layout to src/server/mail-templates.ts as layout(inner): same table markup, inline styles and colors; logo copied byte-for-byte to public/email/logo-fundacion-320.png and referenced as `${appUrl()}/email/logo-fundacion-320.png`. Each template (caseCreatedEmail, staffReplyEmail, ownerNotifyEmail) returns { subject, text, html }; the text part stays exactly as today. Every interpolated value is HTML-escaped; only the system-built case link is rendered as a link. Footer keeps soporte's no-reply wording ('Mesa de ayuda · Este es un mensaje automático; no respondas a este correo.') instead of reclutamiento's 'responde a este correo', and omits the policy link (soporte has no policy_url setting). sendMail(to, subject, text, html?) passes html to nodemailer as the alternative part; callers in tickets.ts, case-access.ts and staff.ts pass mail.html. Email content still never includes case text or answers.",
+  "work_status": "IMPLEMENTED_UNVERIFIED",
+  "root_cause": "Migrations grant service_role explicitly only on objects created after the platform defaults were noticed (attachments, storage_deletions, the staff/intake/housekeeping/attachment RPCs). The seven tables of 20261118000001 and the functions hit_rate_limit, next_ticket_number, is_staff (20261118000001) and attachments_queue_files (20261118000016) depend on the platform's postgres default privileges for service_role, as does the case_links.issued_seq identity sequence (20261118000011). ticket_seq UPDATE likewise comes from that default; 20261118000010 grants only USAGE, SELECT.",
+  "proposed_solution": "New migration supabase/migrations/20261130000017_service_role_grants.sql, grants only (no revoke, no change for anon, authenticated or PUBLIC): (1) GRANT SELECT, INSERT, UPDATE, DELETE ON public.tickets, messages, ticket_events, case_links, intake_requests, rate_limits, staff TO service_role; (2) GRANT EXECUTE ON FUNCTION public.hit_rate_limit(text, integer, integer), public.next_ticket_number(), public.is_staff(), public.attachments_queue_files() TO service_role; (3) GRANT USAGE, SELECT, UPDATE ON SEQUENCE public.case_links_issued_seq_seq TO service_role and GRANT UPDATE ON SEQUENCE public.ticket_seq TO service_role; (4) ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES / ALL ON SEQUENCES / EXECUTE ON FUNCTIONS TO service_role. GRANT and ALTER DEFAULT PRIVILEGES ... GRANT are idempotent when run by the same grantor (postgres, the migration role), so the local stack and the hand-fixed hosted project end with the same ACLs. New pgTAP file supabase/tests/service_role_grants.test.sql asserts each privilege with has_table_privilege, has_function_privilege and has_sequence_privilege, and the three postgres default ACL entries in public for service_role via pg_default_acl. docs/operations/deployment.md 'Grants' bullet points at the migration.",
+  "deliverables": [
+    "supabase/migrations/20261130000017_service_role_grants.sql",
+    "supabase/tests/service_role_grants.test.sql",
+    "docs/operations/deployment.md (Grants bullet)",
+    "this task record updated with evidence",
+    "docs/test-runs/RUN-2026-11-30-01.txt",
+    "docs/test-runs/RUN-2026-11-30-02.txt"
+  ],
   "acceptance_criteria": [
-    "Each email is multipart/alternative: the existing plain-text part unchanged plus an HTML part with the reclutamiento layout (colors #FFF6E8, #730073, #3A1233, logo, footer)",
-    "The HTML logo src is APP_URL + /email/logo-fundacion-320.png and the file is served from public/",
-    "All interpolated values in the HTML are escaped; the only anchor in sender emails is the case link; owner notices contain no link",
-    "The footer states the message is automatic and must not be replied to",
-    "No case text, answer or personal data beyond today's content appears in either part",
-    "npm run check and unit tests pass; existing mail tests unchanged except for the added html argument"
+    "On the local stack, supabase db reset applies all 17 migrations without error",
+    "supabase test db passes, including the new file and the unchanged default_privileges.test.sql",
+    "service_role holds SELECT, INSERT, UPDATE, DELETE on the seven tables, EXECUTE on the four functions, USAGE, SELECT, UPDATE on case_links_issued_seq_seq and UPDATE on ticket_seq",
+    "pg_default_acl for postgres in public grants service_role all on tables and sequences and execute on functions",
+    "A catalog dump of public grants for anon, authenticated, service_role and PUBLIC, plus pg_default_acl, is identical before and after the migration on the local stack (idempotence; no change for anon or authenticated)",
+    "With the service_role grants and defaults revoked inside a rolled-back transaction, running the migration body restores them (proof that the migration does not rely on the platform setting)",
+    "Nothing is applied to the hosted project"
   ],
   "affected_files": [
-    "src/server/mail-templates.ts",
-    "src/server/mail.ts",
-    "src/server/tickets.ts",
-    "src/server/case-access.ts",
-    "src/server/staff.ts",
-    "public/email/logo-fundacion-320.png",
-    "tests/unit/mail-templates.test.ts",
-    "tests/unit/mail.test.ts"
+    "supabase/migrations/20261130000017_service_role_grants.sql",
+    "supabase/tests/service_role_grants.test.sql",
+    "docs/operations/deployment.md",
+    "docs/registers/tasks/TASK-013.json",
+    "docs/registers/approvals/APR-004.json",
+    "docs/test-runs/RUN-2026-11-30-01.txt",
+    "docs/test-runs/RUN-2026-11-30-02.txt"
   ],
-  "approval_id": "APR-003",
-  "requirement_ids": [],
-  "depends_on": [],
   "tests": [
-    "tests/unit/mail-templates.test.ts",
-    "tests/unit/mail.test.ts"
+    "supabase/tests/service_role_grants.test.sql",
+    "supabase/tests/default_privileges.test.sql"
+  ],
+  "validation_command": "npx supabase@3.1.0 db reset && npx supabase@3.1.0 test db",
+  "risks": [
+    "docs/operations/deployment.md is uncommitted in the TASK-007 worktree (claude/mesa-ayuda-free-providers-e870e6, APR-003); editing it from this branch would touch another assignment's file (AI-ORCH-002/003, GOV-PRIN-013). The doc edit waits until that file is committed, or is made on that branch",
+    "Applying to the hosted project is out of scope; it already holds the grants, and a later supabase db push of this migration there needs a separate go-ahead (GOV-AUTH-006)",
+    "pgTAP on the local stack cannot show the failure mode itself, because the local platform defaults already grant service_role; the rolled-back revoke-and-rerun check covers that"
+  ],
+  "regression_risk": "LOW",
+  "deletions": [],
+  "approval_id": "APR-004",
+  "blocker": "docs/operations/deployment.md (Grants bullet) not yet edited: the file is uncommitted in the TASK-007 worktree (branch claude/mesa-ayuda-free-providers-e870e6); APR-004 allows the edit only once TASK-007 commits it",
+  "authors": [
+    "Claude session interesting-swanson-3f73d4 (TASK-013 author)"
   ],
   "evidence": [
     {
       "kind": "test_run",
       "ref": "docs/test-runs/RUN-2026-11-30-01.txt",
       "environment": "local",
-      "description": "npm run check passed (lint, typecheck, 144 unit tests in 21 files, build, check:keys); mail-templates.test.ts covers colors, logo src, single case-link href, escaping, owner notices without link; mail.test.ts covers html passthrough. Integration tests (need local Supabase) not run; they destructure sendMail args and are unaffected by the added fourth argument."
+      "description": "npx supabase@3.1.0 db reset (17 migrations) and test db passed: 14 files, 216 tests, service_role_grants.test.sql 19; public ACL and pg_default_acl dump identical before and after the migration (530 rows); with the grants and defaults revoked in a rolled-back transaction, the migration body restored 7/7 tables, 4/4 functions, both sequences and 3/3 default ACL types"
     },
     {
       "kind": "review",
-      "ref": "reviewer-agent TASK-013",
+      "ref": "commit 63a20c4",
       "environment": "local",
-      "description": "Separate read-only session: APPROVE, no blocking comments. Layout matches reclutamiento email_html_layout tag for tag; logo sha256 identical; plain-text part byte-identical to HEAD; security pass clean. Non-blocking: owner notices now need APP_URL (fails as 'not sent', not a crash); tests/unit/mail-templates.test.ts stubs APP_URL without unstubAllEnvs (file-local); task text named emailLayout (fixed here)."
+      "description": "Independent review (CQ-REVIEW-003/004/006/007): APPROVE, no blocking comments; security pass PASS. Reviewer reran db reset and test db (14 files, 216 tests), re-ran migration 17 on the granted DB (ACL dump identical), and emulated a project with the setting off in rolled-back transactions: migrations 1-16 apply cleanly, service_role_grants.test.sql fails 19/19 without 17 and passes 19/19 with it. Acceptance criteria 1-6 met; 7 (nothing applied to hosted) not verifiable by the reviewer, needs owner attestation. Non-blocking: N1 migration comment says 'match the local stack' but tables get arwd, local has arwdDxtm (as approved); N2 RUN-2026-11-30-01 does not record the dump and revoke-and-rerun scripts; N3 the author's proof did not replay 1-16 (covered by the reviewer); N4 EXECUTE on the trigger function attachments_queue_files is harmless but not needed at fire time; N5 APR-004.json not in affected_files (owner register, acceptable)."
+    },
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-30-02.txt",
+      "environment": "local",
+      "description": "Review fixes N1-N5: migration comments corrected (not an exact copy of the local stack; trigger function grant explained), no statement changed. Reproducible script recorded in full: migration 16 vs 17 dump identical (530 rows); re-run of 17 identical; setting-off emulation replaying migrations 1-16 applies cleanly and service_role_grants.test.sql fails 19/19, with 1-17 passes 19/19; local state unchanged after rollbacks; supabase test db 14 files, 216 tests PASS; trigger fires for service_role without EXECUTE on its function"
+    },
+    {
+      "kind": "review",
+      "ref": "uncommitted changes on 63a20c4 (migration comments, TASK-013.json, RUN-2026-11-30-02.txt)",
+      "environment": "local",
+      "description": "Re-review (CQ-REVIEW-008): APPROVE, no blocking comments. N1-N5 resolved; migration SQL identical to 63a20c4 with comments stripped; reviewer extracted and reran the RUN-2026-11-30-02 script and the N4 probe with matching output; supabase test db 14 files, 216 tests PASS. Non-blocking: NB1 hosted-side claims ('38 grants', same function ACLs as hosted) are owner-attested, not verifiable from the repo (38 = 7 tables x 4 + 4 functions + 3 on case_links_issued_seq_seq + 3 on ticket_seq); NB2 the setting-off emulation models only postgres's default ACLs in public"
     }
   ],
-  "authors": [
-    "Claude (session on branch claude/reuse-email-template-reclutamiento-2a077b)"
-  ],
   "reviewers": [
-    "reviewer-agent TASK-013"
+    "Claude reviewer/verifier subagent (Sonnet 5.5), independent session, read-only; review of 63a20c4, 2026-11-30",
+    "Claude reviewer subagent (Sonnet 5.5), independent session, read-only; re-review of uncommitted TASK-013 changes on 63a20c4, 2026-11-30"
   ],
-  "reviewer": "reviewer-agent TASK-013"
+  "reviewer": "Claude reviewer/verifier subagent (Sonnet 5.5), independent session, read-only; review of 63a20c4, 2026-11-30",
+  "review_outcome": "APPROVE"
 }

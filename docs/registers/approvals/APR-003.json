@@ -1,8 +1,10 @@
 {
   "id": "APR-003",
   "approver": "Karina Vargas Rios",
-  "scope": ["TASK-013"],
+  "scope": [
+    "TASK-007"
+  ],
   "granted_at": "2026-11-30T00:00:00Z",
-  "expires_at": "2026-12-30T23:59:59Z",
-  "conditions": "Given in chat on 2026-11-30 ('Grant and build') for TASK-013: branded HTML emails reusing the reclutamiento email_html_layout. Worktree branch claude/reuse-email-template-reclutamiento-2a077b only; nothing pushed. No new dependency; no schema, contract or permission change. Files limited to TASK-013 affected_files plus the task/approval records and a test-run log under docs/test-runs/."
+  "expires_at": "2026-12-31T23:59:59Z",
+  "conditions": "Given in chat on 2026-11-30 ('lets do everything to deploy soporte to production'), with two answers to the agent's questions: 'Test data only' and 'Manual CLI deploy'. Deploy the help desk to soporte.fundacionmujeresdeluz.org on the free plans (Vercel Hobby, Supabase Free, region gru1 / sa-east-1), with synthetic test data only. The recruitment and voluntariado sites stay disconnected (SUPPORT_API_URL empty) until the data protection adviser approves and the hosting decision in ADR-0002 is accepted. ATTACHMENTS_ENABLED and HEIC_ENABLED stay off. Production deploys are manual (`vercel deploy --prod` from a clean copy of main), never automatic from Git (GOV-AUTH-006). The owner logs in to each provider and types the SMTP password; generated secrets are piped into Vercel without being printed. Allowed changes: create the Supabase project and push the repository's migrations, create the Turnstile widget, create the Vercel project with env vars and the soporte domain, add the soporte DNS record (and a _vercel TXT record if asked) in the SureServer panel, add the owner as staff user, and the TASK-007 files (docs/operations/deployment.md, scripts/smoke.mjs). Nothing else in the SureServer panel is changed. Amended 2026-11-30 (owner, in chat, answer 'Yes, grant them'): on the hosted database, grant service_role the privileges the local stack has (SELECT, INSERT, UPDATE, DELETE on tickets, messages, ticket_events, case_links, intake_requests, rate_limits, staff; EXECUTE on hit_rate_limit, next_ticket_number, is_staff, attachments_queue_files; the case_links_issued_seq_seq and ticket_seq sequence grants; the postgres default privileges in public for service_role). anon and authenticated unchanged (GOV-AUTH-008)."
 }

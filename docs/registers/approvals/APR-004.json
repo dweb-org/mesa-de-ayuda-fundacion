@@ -1,0 +1,10 @@
+{
+  "id": "APR-004",
+  "approver": "Karina Vargas Rios",
+  "scope": [
+    "TASK-013"
+  ],
+  "granted_at": "2026-11-30T15:30:00Z",
+  "expires_at": "2026-12-31T23:59:59Z",
+  "conditions": "Given in chat on 2026-11-30 ('Approve TASK-013') for TASK-013 as drafted (GOV-AUTH-008): a new migration that grants service_role SELECT, INSERT, UPDATE, DELETE on public.tickets, messages, ticket_events, case_links, intake_requests, rate_limits, staff; EXECUTE on public.hit_rate_limit(text, integer, integer), next_ticket_number(), is_staff(), attachments_queue_files(); USAGE, SELECT, UPDATE on sequence public.case_links_issued_seq_seq and UPDATE on public.ticket_seq; and the postgres default privileges in public (all on tables and sequences, execute on functions) for service_role. Grants only: no revoke, no change for anon, authenticated or PUBLIC. A pgTAP test in supabase/tests/. Local Supabase stack and synthetic data only (supabase db reset, supabase test db). Not applied to the hosted project (ref rhfjinxamvzzscbexplm) without a separate go-ahead (GOV-AUTH-006). docs/operations/deployment.md is edited only once it is committed by TASK-007, not from this branch while it is uncommitted in the TASK-007 worktree."
+}
