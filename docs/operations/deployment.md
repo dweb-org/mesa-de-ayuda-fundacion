@@ -49,7 +49,7 @@ Names only; values live in Vercel.
   - The domain's own MX, SPF and DMARC records are unchanged.
 - **No branded tracking subdomain, and no link rewriting.** On 2026-11-30 the case link pointed straight to soporte in both a delivered plain-text email (SOP-000004) and, after the HTML emails went live, the raw source of the HTML email (SOP-000006). Re-check the raw source after any change to the email templates or to Brevo's settings.
 - **Tracking and retention in Brevo** (Transactional, Settings):
-  - open tracking cannot be switched off; "Anonymous email tracking" stays **No** (owner decision, 2026-11-30), so Brevo records per recipient when each email is opened;
+  - the settings (observed 2026-11-30) offer no switch to turn open tracking off. "Anonymous email tracking" stays **No** (owner decision, 2026-11-30), so Brevo records per recipient when each email is opened and from which IP address;
   - retention: logs are deleted after 1 month, and "Never store previews" is selected.
 - **IP allowlist for SMTP keys: off** (owner approval, 2026-11-30). Vercel Hobby has no fixed outbound IP, and with it on Brevo refused every send. The SMTP key alone guards sending; if it is exposed, delete it in Brevo, generate a new one and replace `SMTP_PASS`.
 - **`no-responder@` mailbox on the hosting:** its password was reset on 2026-11-30 during this work. Recruitment does not use it (SMTP is off in its `config.php`; it sends with `mail()`). Whether voluntariado uses it was not checked.
