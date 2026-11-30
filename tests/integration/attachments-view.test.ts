@@ -8,6 +8,11 @@ import sharp from "sharp";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/server/mail", () => ({ sendMail: vi.fn(async () => {}) }));
+vi.mock("next/headers", async () => {
+  // staffCaller() reads the session-limit cookie (TASK-020); each staffSession() gets a valid one.
+  const { staffSessionCookies } = await import("../helpers/staff-session");
+  return { cookies: async () => staffSessionCookies() };
+});
 
 import * as attachmentStorage from "@/server/attachment-storage";
 import { getCase } from "@/server/case-access";

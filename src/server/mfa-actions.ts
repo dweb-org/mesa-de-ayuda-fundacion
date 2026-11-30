@@ -23,7 +23,8 @@ import {
   reserveCodeUse,
   signInStep,
 } from "./mfa-limit";
-import { staffCaller } from "./staff";
+import { nowSeconds, SESSION_COOKIE, SESSION_COOKIE_ATTRIBUTES, signSessionLimit } from "./session-limit";
+import { staffMember } from "./staff";
 import { getSupabaseSession } from "./supabase-server";
 import { hitRateLimit, refundRateLimit } from "./tickets";
 
@@ -145,10 +146,11 @@ async function tryCode(session: SupabaseClient, userId: string, factorId: string
 /**
  * After an accepted code: the session must now pass is_staff() (aal2, a
  * factor inside the window, a session after the cutoff), else it is signed
- * out with the same message. Then onAal2 and the redirect.
+ * out with the same message. Then onAal2 and the redirect. staffMember, not
+ * staffCaller: the session-limit cookie is set only by onAal2.
  */
 async function finish(session: SupabaseClient, userId: string, to: "/inbox" | "/cuenta/contrasena"): Promise<FactorState> {
-  const caller = await staffCaller(session);
+  const caller = await staffMember(session);
   if (!caller || caller.userId !== userId) {
     await endSession(session);
     return refused;
@@ -160,7 +162,9 @@ async function finish(session: SupabaseClient, userId: string, to: "/inbox" | "/
 /**
  * Runs once the session has reached aal2 as active staff: gives back the
  * login failure slots signIn reserved (only when the signed login_pending
- * cookie names this user) and clears that cookie.
+ * cookie names this user) and clears that cookie, then starts the session
+ * limits (spec §5.5): sets the signed staff_session_limit cookie with the
+ * login time. Without it the staff pages close the session (fail closed).
  * Not exported: a "use server" export would be a public endpoint.
  */
 async function onAal2(userId: string): Promise<void> {
@@ -176,6 +180,11 @@ async function onAal2(userId: string): Promise<void> {
       console.error(`login: reserved slot not refunded [${safeErrorCode(error)}]`);
     }
   }
-  // TASK-020 (Task 5) call point: set the session-limit cookie here
-  // (startSessionLimit), before the redirect to the staff pages.
+  try {
+    const now = nowSeconds();
+    store.set(SESSION_COOKIE, signSessionLimit({ userId, loginAt: now, lastAt: now }), { ...SESSION_COOKIE_ATTRIBUTES });
+  } catch (error) {
+    // Without the cookie the first staff page signs this session out again.
+    console.error(`login: session-limit cookie not set [${safeErrorCode(error)}]`);
+  }
 }

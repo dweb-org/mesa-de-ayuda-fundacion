@@ -25,6 +25,7 @@ import {
   signInStep,
   signLoginPending,
 } from "./mfa-limit";
+import { SESSION_COOKIE, SESSION_COOKIE_ATTRIBUTES } from "./session-limit";
 import { getSupabaseSession } from "./supabase-server";
 import { hitRateLimit } from "./tickets";
 import { verifyTurnstile } from "./turnstile";
@@ -97,8 +98,14 @@ export async function signIn(_prev: LoginState, form: FormData): Promise<LoginSt
   redirect("/cuenta/segundo-factor");
 }
 
+/** "Cerrar sesión": signs out the Supabase session and clears the session-limit cookie (spec §5.5). */
 export async function signOut(): Promise<void> {
   const session = await getSupabaseSession();
   await session.auth.signOut();
+  try {
+    (await cookies()).set(SESSION_COOKIE, "", { ...SESSION_COOKIE_ATTRIBUTES, maxAge: 0 });
+  } catch (error) {
+    console.error(`login: session-limit cookie not cleared [${safeErrorCode(error)}]`);
+  }
   redirect("/login");
 }

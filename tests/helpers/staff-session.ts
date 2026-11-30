@@ -4,8 +4,16 @@
 // enrolls a TOTP factor and verifies it, so is_staff() holds (TASK-017).
 // Callers delete the staff row before the user (staff.user_id is ON DELETE
 // RESTRICT).
+// Session limits (TASK-020): staffCaller() also needs this browser's signed
+// staff_session_limit cookie, as onAal2 sets it at sign-in. Each session made
+// here gets a valid one (signed under the test-only SESSION_LIMIT_SECRET of
+// vitest.integration.config.ts). A test file replaces next/headers with
+// staffSessionCookies() (see staff-actions.test.ts); the store then serves
+// the cookie of the session whose getUser() ran last, as one request carries
+// one user's cookie. The check itself is not changed or skipped.
 import { randomBytes } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { nowSeconds, SESSION_COOKIE, signSessionLimit } from "@/server/session-limit";
 import { totpCode } from "./totp";
 
 export type StaffSession = {
@@ -15,6 +23,29 @@ export type StaffSession = {
   password: string;
   factorSecret: string;
 };
+
+/** The session-limit cookie per user, and the user of the current "request". */
+const jar = { current: null as string | null, values: new Map<string, string>() };
+
+/**
+ * A stand-in for the cookie store of next/headers cookies(): get and set the
+ * staff_session_limit cookie of the current user (set with maxAge 0 clears
+ * it). Use as `vi.mock("next/headers", async () => { const { staffSessionCookies }
+ * = await import("../helpers/staff-session"); return { cookies: async () => staffSessionCookies() }; })`.
+ */
+export function staffSessionCookies() {
+  return {
+    get: (name: string) => {
+      const value = name === SESSION_COOKIE && jar.current ? jar.values.get(jar.current) : undefined;
+      return value === undefined ? undefined : { name, value };
+    },
+    set: (name: string, value: string, options: { maxAge?: number } = {}) => {
+      if (name !== SESSION_COOKIE || !jar.current) return;
+      if (options.maxAge === 0) jar.values.delete(jar.current);
+      else jar.values.set(jar.current, value);
+    },
+  };
+}
 
 export async function staffSession(
   db: SupabaseClient,
@@ -55,5 +86,16 @@ export async function staffSession(
   const { data: aal, error: aalError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
   if (aalError) throw aalError;
   if (aal.currentLevel !== "aal2") throw new Error(`staffSession: session is at ${aal.currentLevel}, not aal2`);
+
+  // As onAal2 does at sign-in: a fresh session-limit cookie for this user.
+  const loginAt = nowSeconds();
+  jar.values.set(userId, signSessionLimit({ userId, loginAt, lastAt: loginAt }));
+  // staffCaller() calls getUser() before it reads the cookie: from then on
+  // the "request" is this user's.
+  const getUser = client.auth.getUser.bind(client.auth);
+  client.auth.getUser = ((...args: Parameters<typeof getUser>) => {
+    jar.current = userId;
+    return getUser(...args);
+  }) as typeof client.auth.getUser;
   return { client, userId, email, password, factorSecret };
 }

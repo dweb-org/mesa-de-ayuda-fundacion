@@ -7,6 +7,11 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/server/mail", () => ({ sendMail: vi.fn(async () => {}) }));
+vi.mock("next/headers", async () => {
+  // staffCaller() reads the session-limit cookie (TASK-020); each staffSession() gets a valid one.
+  const { staffSessionCookies } = await import("../helpers/staff-session");
+  return { cookies: async () => staffSessionCookies() };
+});
 
 import { sendMail } from "@/server/mail";
 import { attachmentUrls, deleteTicket, reissueLink, setStatus, staffCaller, staffReply } from "@/server/staff";

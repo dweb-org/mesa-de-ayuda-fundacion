@@ -1,19 +1,23 @@
 import "server-only";
 // Staff operations. Each takes the caller's own Supabase session client,
 // checks it and its role with staffCaller() through that session (spec §5.2:
-// a lector may read and add notes only), validates its input, and only then
-// writes with the service role. The server actions in
+// a lector may read and add notes only; §5.5: within the session limits),
+// validates its input, and only then writes with the service role. The
+// server actions in
 // staff-actions.ts pass the request's session; tests pass a signed-in client.
 // Logs name only the ticket number (rule 7).
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { STAFF_BODY_MAX, TICKET_NUMBER, TICKET_STATUSES } from "@/lib/ticket-labels";
 import { drainStorageDeletions } from "./attachment-cleanup";
 import { signedViewUrls } from "./attachment-storage";
 import { appUrl, attachmentsEnabled, mailSendBudgetMs } from "./env";
+import { safeErrorCode } from "./log-codes";
 import { sendMail } from "./mail";
 import { withinBudget } from "./mail-budget";
 import { caseCreatedEmail, staffReplyEmail } from "./mail-templates";
+import { nowSeconds, readSessionLimit, SESSION_COOKIE, SESSION_COOKIE_ATTRIBUTES, signSessionLimit } from "./session-limit";
 import { statusAfterStaffReply, type TicketStatus } from "./status";
 import { getSupabaseAdmin } from "./supabase-admin";
 import { newCaseToken } from "./tokens";
@@ -38,16 +42,92 @@ const ReplyInput = z.object({
 export type StaffRole = "admin" | "lector";
 
 /**
- * The caller's user id and role, or null when the session is missing or the
- * caller is not active staff at aal2 (staff_role() is null unless is_staff()).
- * Fails closed on any error.
+ * The caller's user id and role by membership only, or null when the session
+ * is missing or the caller is not active staff at aal2 (staff_role() is null
+ * unless is_staff()). It does not check the session limits: only the
+ * two-factor step uses it, before the session-limit cookie exists. Fails
+ * closed on any error.
  */
-export async function staffCaller(session: SupabaseClient): Promise<{ userId: string; role: StaffRole } | null> {
+export async function staffMember(session: SupabaseClient): Promise<{ userId: string; role: StaffRole } | null> {
   const { data, error } = await session.auth.getUser();
   if (error || !data.user) return null;
   const { data: role, error: rpcError } = await session.rpc("staff_role");
   if (rpcError || (role !== "admin" && role !== "lector")) return null;
   return { userId: data.user.id, role };
+}
+
+/**
+ * A staff check with the reason for a refusal: `expired` when the caller is
+ * active staff but the session limits (spec §5.5) refuse this browser's
+ * session, so a page signs it out and says why.
+ */
+export type StaffAccess = { ok: true; userId: string; role: StaffRole } | { ok: false; expired: boolean };
+
+/**
+ * True when a login at `loginAt` (Unix seconds) is not before the member's
+ * sessions_valid_after. Read with the service role: the column is not
+ * granted to `authenticated`. is_staff() enforces the same cutoff in the
+ * database; this is defence in depth. Throws when the lookup fails.
+ */
+async function loggedInAfterCutoff(userId: string, loginAt: number): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("staff")
+    .select("sessions_valid_after")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw new Error(`staff lookup failed: ${error.code}`);
+  if (!data) return false;
+  const cutoff = data.sessions_valid_after as string | null;
+  if (cutoff === null) return true;
+  const cutoffMs = Date.parse(cutoff);
+  return Number.isFinite(cutoffMs) && loginAt * 1000 >= cutoffMs;
+}
+
+/**
+ * Membership (staffMember) and then the session limits: this browser's
+ * signed staff_session_limit cookie must name the caller, be active in the
+ * last 30 minutes, be under 12 hours old, and carry a login time not before
+ * sessions_valid_after. A missing cookie counts as expired. On success the
+ * cookie is re-signed with a new last-activity time where cookies can be set
+ * (a server action); while a Server Component renders that is a no-op (the
+ * proxy re-signs on page requests). Fails closed on any error.
+ */
+export async function staffAccess(session: SupabaseClient): Promise<StaffAccess> {
+  const member = await staffMember(session);
+  if (!member) return { ok: false, expired: false };
+  const now = nowSeconds();
+  let store: Awaited<ReturnType<typeof cookies>>;
+  try {
+    store = await cookies();
+  } catch {
+    return { ok: false, expired: true };
+  }
+  const check = readSessionLimit(store.get(SESSION_COOKIE)?.value, member.userId, now);
+  if (!check.ok) return { ok: false, expired: true };
+  try {
+    if (!(await loggedInAfterCutoff(member.userId, check.loginAt))) return { ok: false, expired: true };
+  } catch (error) {
+    console.error(`staff: session cutoff check failed [${safeErrorCode(error)}]`);
+    return { ok: false, expired: false };
+  }
+  try {
+    store.set(SESSION_COOKIE, signSessionLimit({ userId: member.userId, loginAt: check.loginAt, lastAt: now }), {
+      ...SESSION_COOKIE_ATTRIBUTES,
+    });
+  } catch {
+    // Server Components cannot set cookies; the proxy re-signs on page requests.
+  }
+  return { ok: true, ...member };
+}
+
+/**
+ * The caller's user id and role, or null when the session is missing, the
+ * caller is not active staff at aal2, or the session limits refuse it
+ * (staffAccess). Fails closed on any error.
+ */
+export async function staffCaller(session: SupabaseClient): Promise<{ userId: string; role: StaffRole } | null> {
+  const access = await staffAccess(session);
+  return access.ok ? { userId: access.userId, role: access.role } : null;
 }
 
 /** The admin's user id, or null for anyone else (a lector included). */

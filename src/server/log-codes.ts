@@ -27,6 +27,8 @@ const OPERATIONS = new Set([
   "storage_deletions_failed",
   "attachments_expire",
   "attachments_queue_stale_incoming",
+  "rate_limits lookup",
+  "staff lookup",
 ]);
 
 /** A Postgres SQLSTATE (five characters) or a PostgREST code (PGRST + digits). */
