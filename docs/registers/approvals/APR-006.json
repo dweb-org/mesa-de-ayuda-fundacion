@@ -1,0 +1,10 @@
+{
+  "id": "APR-006",
+  "approver": "Karina Vargas Rios",
+  "scope": [
+    "TASK-015"
+  ],
+  "granted_at": "2026-11-30T16:20:00Z",
+  "expires_at": "2026-12-31T23:59:59Z",
+  "conditions": "Given in chat on 2026-11-30 ('Yes, set it up') for a one-click approved production deploy: a workflow_dispatch GitHub Actions workflow behind a 'production' environment with a required reviewer, main only. Includes creating that environment and its protection rules in the GitHub repository settings, and the environment variables VERCEL_ORG_ID and VERCEL_PROJECT_ID (not secret). The Vercel token is created and stored by the owner. No automatic production deploy and no Vercel Git connection (GOV-AUTH-006). Same chat: the owner said 'deploy to production', authorizing the manual deploy of main at 52e70eb and its smoke test (SOP-000005). granted_at is approximate: the go-ahead came shortly before the environment was created at 16:26:16Z. Accepted risk (owner decision in chat, 2026-11-30, 'Accept risk on record'): the production environment's only required reviewer is dweb-org, which is also the GitHub identity agent sessions use, so an agent holding that token could dispatch the workflow and approve its own pending deployment through the API. Kept as is; the control is procedural: agents never approve a pending deployment and never dispatch the workflow without the owner's explicit go-ahead for that deploy. Revisit by giving agents a fine-grained token without Actions and Deployments write, or by adding a human-only reviewer account."
+}

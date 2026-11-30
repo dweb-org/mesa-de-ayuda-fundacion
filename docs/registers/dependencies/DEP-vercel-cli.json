@@ -1,0 +1,29 @@
+{
+  "id": "DEP-vercel-cli",
+  "package": "vercel",
+  "ecosystem": "npm",
+  "manifest": ".github/workflows/deploy-production.yml",
+  "version": "65.4.0",
+  "dependency_type": "tool",
+  "need": "Deploys main to the existing Vercel project from the approved production workflow (TASK-015). The same CLI is already used for the documented manual deploy; it is run with npx at an exact version and is not added to package.json.",
+  "alternatives": [
+    "Vercel Git connection: deploys every merge to production automatically, which GOV-AUTH-006 forbids",
+    "Vercel deploy hooks: deploy whatever the connected branch holds and need the Git connection",
+    "Calling the Vercel REST API directly: file upload and deployment polling to own, no benefit"
+  ],
+  "licence": "Apache-2.0",
+  "maintenance": {
+    "note": "Published by Vercel; repository github.com/vercel/vercel. Pinned exact (65.4.0), the version used for the manual deploys on 2026-11-30."
+  },
+  "vulnerabilities": {
+    "checked_at": "2026-11-30",
+    "tool": "not run",
+    "known": [],
+    "note": "Not audited (gap): npx installs vercel@65.4.0 with its transitive dependencies unlocked. It runs only in the deploy job, on a fresh runner without npm ci, with the Vercel token; never in the app."
+  },
+  "recorded_at": "2026-11-30",
+  "recorded_by": "Claude (agent)",
+  "task_ids": [
+    "TASK-015"
+  ]
+}

@@ -1,0 +1,84 @@
+name: Deploy to production
+
+# One-click production deploy (TASK-015, APR-006). It never runs on its own
+# (GOV-AUTH-006): a person starts it from the Actions tab, and the
+# "production" environment holds the deploy job until a required reviewer
+# approves. It deploys main only, after the same checks as CI, then runs
+# read-only health checks. It creates no ticket and sends no email; the full
+# smoke test (scripts/smoke.mjs) stays manual.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  # No environment and no secret here: npm ci and the build run dependency code.
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Check (lint, typecheck, test, build, check:keys)
+        run: npm run check
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+
+  # Fresh runner, no npm ci, no npm cache: only the pinned Vercel CLI sees the token.
+  deploy:
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://soporte.fundacionmujeresdeluz.org
+    env:
+      APP_URL: https://soporte.fundacionmujeresdeluz.org
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+
+      # Vercel builds from the uploaded source, as the manual deploy does.
+      # The CLI reads VERCEL_TOKEN from the environment; it is not passed as an argument.
+      - name: Deploy to Vercel production
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+        run: |
+          test -n "$VERCEL_TOKEN" && test -n "$VERCEL_ORG_ID" && test -n "$VERCEL_PROJECT_ID" \
+            || { echo "VERCEL_TOKEN, VERCEL_ORG_ID or VERCEL_PROJECT_ID is not set"; exit 1; }
+          npx --yes vercel@65.4.0 deploy --prod --yes
+
+      - name: Health checks (read-only)
+        run: |
+          status() { curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$@"; }
+          fail=0
+          expect() { if [ "$2" = "$3" ]; then echo "PASS $1 ($2)"; else echo "FAIL $1 (got $2, want $3)"; fail=1; fi; }
+          expect "/login answers 200" "$(status "$APP_URL/login")" 200
+          expect "email logo answers 200" "$(status "$APP_URL/email/logo-fundacion-320.png")" 200
+          expect "unsigned intake answers 401" "$(status -X POST -H 'content-type: application/json' -d '{}' "$APP_URL/api/intake/v1/cases")" 401
+          expect "cron without secret answers 401" "$(status "$APP_URL/api/cron/daily")" 401
+          exit $fail
