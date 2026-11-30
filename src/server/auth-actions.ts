@@ -18,13 +18,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { safeErrorCode } from "./log-codes";
 import { clientIp, LOGIN_LIMITS, loginLimitKeys } from "./login-limit";
-import {
-  endSession,
-  LOGIN_PENDING_COOKIE,
-  LOGIN_PENDING_MAX_AGE_SECONDS,
-  signInStep,
-  signLoginPending,
-} from "./mfa-limit";
+import { endSession, setCodeStepProof, signInStep } from "./mfa-limit";
 import { SESSION_COOKIE, SESSION_COOKIE_ATTRIBUTES } from "./session-limit";
 import { getSupabaseSession } from "./supabase-server";
 import { hitRateLimit } from "./tickets";
@@ -80,20 +74,14 @@ export async function signIn(_prev: LoginState, form: FormData): Promise<LoginSt
     return { error: LOGIN_ERROR, email: input.data.email };
   }
   try {
-    (await cookies()).set(
-      LOGIN_PENDING_COOKIE,
-      signLoginPending({ userId: step.userId, keys: { emailIp: keys.emailIp, email: keys.email } }),
-      {
-        httpOnly: true,
-        sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
-        path: "/cuenta",
-        maxAge: LOGIN_PENDING_MAX_AGE_SECONDS,
-      },
-    );
+    // The code-step proof: the code step accepts only a browser holding it (R24).
+    await setCodeStepProof({ userId: step.userId, keys: { emailIp: keys.emailIp, email: keys.email } });
   } catch (cookieError) {
-    // Without it the slots are not refunded: the sign-in counts as one failure.
+    // Without it the code step would refuse this browser: end the session
+    // here; the reserved slot stays counted as a failure.
     console.error(`login: pending cookie not set [${safeErrorCode(cookieError)}]`);
+    await endSession(session);
+    return { error: LOGIN_ERROR, email: input.data.email };
   }
   redirect("/cuenta/segundo-factor");
 }

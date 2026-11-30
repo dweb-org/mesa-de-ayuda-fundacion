@@ -15,6 +15,7 @@ import { signedViewUrls } from "./attachment-storage";
 import { appUrl, attachmentsEnabled, mailSendBudgetMs } from "./env";
 import { safeErrorCode } from "./log-codes";
 import { sendMail } from "./mail";
+import { endSession } from "./mfa-limit";
 import { withinBudget } from "./mail-budget";
 import { caseCreatedEmail, staffReplyEmail } from "./mail-templates";
 import { nowSeconds, readSessionLimit, SESSION_COOKIE, SESSION_COOKIE_ATTRIBUTES, signSessionLimit } from "./session-limit";
@@ -58,8 +59,8 @@ export async function staffMember(session: SupabaseClient): Promise<{ userId: st
 
 /**
  * A staff check with the reason for a refusal: `expired` when the caller is
- * active staff but the session limits (spec §5.5) refuse this browser's
- * session, so a page signs it out and says why.
+ * active staff but the session limits (spec §5.5) refused this browser's
+ * session (already signed out), so a page says why.
  */
 export type StaffAccess = { ok: true; userId: string; role: StaffRole } | { ok: false; expired: boolean };
 
@@ -87,7 +88,10 @@ async function loggedInAfterCutoff(userId: string, loginAt: number): Promise<boo
  * Membership (staffMember) and then the session limits: this browser's
  * signed staff_session_limit cookie must name the caller, be active in the
  * last 30 minutes, be under 12 hours old, and carry a login time not before
- * sessions_valid_after. A missing cookie counts as expired. On success the
+ * sessions_valid_after. A missing cookie counts as expired. When the limits
+ * refuse an active member, this browser's Supabase session is signed out
+ * (scope "local", spec §5.5, ruling R25) and the cookie cleared, best effort
+ * (clearing is a no-op while a Server Component renders). On success the
  * cookie is re-signed with a new last-activity time where cookies can be set
  * (a server action); while a Server Component renders that is a no-op (the
  * proxy re-signs on page requests). Fails closed on any error.
@@ -100,12 +104,21 @@ export async function staffAccess(session: SupabaseClient): Promise<StaffAccess>
   try {
     store = await cookies();
   } catch {
-    return { ok: false, expired: true };
+    return { ok: false, expired: false };
   }
+  const expire = async (): Promise<StaffAccess> => {
+    await endSession(session);
+    try {
+      store.set(SESSION_COOKIE, "", { ...SESSION_COOKIE_ATTRIBUTES, maxAge: 0 });
+    } catch {
+      // Server Components cannot set cookies; the next sign-in replaces it.
+    }
+    return { ok: false, expired: true };
+  };
   const check = readSessionLimit(store.get(SESSION_COOKIE)?.value, member.userId, now);
-  if (!check.ok) return { ok: false, expired: true };
+  if (!check.ok) return expire();
   try {
-    if (!(await loggedInAfterCutoff(member.userId, check.loginAt))) return { ok: false, expired: true };
+    if (!(await loggedInAfterCutoff(member.userId, check.loginAt))) return expire();
   } catch (error) {
     console.error(`staff: session cutoff check failed [${safeErrorCode(error)}]`);
     return { ok: false, expired: false };

@@ -16,8 +16,14 @@ import "server-only";
 //   - signInStep(): which step a signed-in caller may take next (set up the
 //     authenticator, enter the code, or none), shared by signIn, the
 //     /cuenta/segundo-factor page and its actions so they never disagree.
+//   - Code-step proof (ruling R24, TASK-020): the page and its actions also
+//     require a valid login_pending cookie naming the caller (codeStep()), so
+//     a code alone never opens a new staff session: it must follow a correct
+//     password (signIn) or, in Task 6, a redeemed email link. Both set it with
+//     setCodeStepProof(); onAal2 consumes it.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Factor, SupabaseClient } from "@supabase/supabase-js";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { loginLimitSecret } from "./env";
 import { safeErrorCode } from "./log-codes";
@@ -29,7 +35,21 @@ export const MFA_LIMIT = { limit: 5, windowSeconds: 900 } as const;
 export const LOGIN_PENDING_COOKIE = "login_pending";
 export const LOGIN_PENDING_MAX_AGE_SECONDS = 600;
 
-export type LoginPending = { userId: string; keys: { emailIp: string; email: string } };
+/**
+ * Proof that this browser just passed the first sign-in step for `userId`.
+ * `keys` are the login failure slots signIn reserved (refunded when the code
+ * is accepted); null when the proof comes from elsewhere (Task 6's email link).
+ */
+export type LoginPending = { userId: string; keys: { emailIp: string; email: string } | null };
+
+/** The login_pending cookie's attributes: only the /cuenta pages and their actions see it. */
+export const LOGIN_PENDING_COOKIE_ATTRIBUTES = {
+  httpOnly: true,
+  sameSite: "lax",
+  secure: process.env.NODE_ENV === "production",
+  path: "/cuenta",
+  maxAge: LOGIN_PENDING_MAX_AGE_SECONDS,
+} as const;
 
 const hmac = (secret: string, value: string) => createHmac("sha256", secret).update(value).digest("hex");
 
@@ -69,20 +89,22 @@ export async function reserveCodeUse(userId: string, code: string, nowMs: number
   return (data ?? []).length <= 1;
 }
 
-const Payload = z.object({
-  u: z.uuid(),
-  ei: z.string().regex(/^login:emailip:[0-9a-f]{64}$/),
-  e: z.string().regex(/^login:email:[0-9a-f]{64}$/),
-  x: z.number().int(),
-});
+const Payload = z
+  .object({
+    u: z.uuid(),
+    ei: z.string().regex(/^login:emailip:[0-9a-f]{64}$/).nullable(),
+    e: z.string().regex(/^login:email:[0-9a-f]{64}$/).nullable(),
+    x: z.number().int(),
+  })
+  .refine((p) => (p.ei === null) === (p.e === null));
 
 /** The cookie value for a pending sign-in. Throws without LOGIN_LIMIT_SECRET. */
 export function signLoginPending(pending: LoginPending, nowMs: number = Date.now()): string {
   const payload = Buffer.from(
     JSON.stringify({
       u: pending.userId,
-      ei: pending.keys.emailIp,
-      e: pending.keys.email,
+      ei: pending.keys?.emailIp ?? null,
+      e: pending.keys?.email ?? null,
       x: Math.floor(nowMs / 1000) + LOGIN_PENDING_MAX_AGE_SECONDS,
     }),
   ).toString("base64url");
@@ -111,7 +133,38 @@ export function readLoginPending(value: string | undefined, nowMs: number = Date
     return null;
   }
   if (parsed.x * 1000 < nowMs) return null;
-  return { userId: parsed.u, keys: { emailIp: parsed.ei, email: parsed.e } };
+  const keys = parsed.ei !== null && parsed.e !== null ? { emailIp: parsed.ei, email: parsed.e } : null;
+  return { userId: parsed.u, keys };
+}
+
+/**
+ * Sets the code-step proof for `pending.userId` (the signed login_pending
+ * cookie, 10 minutes, path /cuenta). Call it only right after a fresh proof
+ * of the first factor: signIn after a correct password, and Task 6 after
+ * redeeming an email link (with `keys: null`). Throws without
+ * LOGIN_LIMIT_SECRET or where cookies cannot be set.
+ */
+export async function setCodeStepProof(pending: LoginPending): Promise<void> {
+  (await cookies()).set(LOGIN_PENDING_COOKIE, signLoginPending(pending), { ...LOGIN_PENDING_COOKIE_ATTRIBUTES });
+}
+
+/** The code-step proof in this browser when it names `userId`, else null. Never throws. */
+export async function readCodeStepProof(userId: string): Promise<LoginPending | null> {
+  try {
+    const pending = readLoginPending((await cookies()).get(LOGIN_PENDING_COOKIE)?.value);
+    return pending?.userId === userId ? pending : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Removes the code-step proof; a no-op where cookies cannot be set (a Server Component). */
+export async function clearCodeStepProof(): Promise<void> {
+  try {
+    (await cookies()).set(LOGIN_PENDING_COOKIE, "", { ...LOGIN_PENDING_COOKIE_ATTRIBUTES, maxAge: 0 });
+  } catch {
+    // Server Components cannot set cookies; it expires on its own.
+  }
 }
 
 export type SignInStep = { userId: string; step: "setup" | "code"; factors: Factor[] };
@@ -139,6 +192,17 @@ export async function signInStep(session: SupabaseClient): Promise<SignInStep | 
   if (status.has_factor === true) return { ...base, step: "code" };
   if (factors.some((f) => f.status === "verified")) return null;
   return status.setup_open === true ? { ...base, step: "setup" } : null;
+}
+
+/**
+ * The step of signInStep() only when this browser also holds the code-step
+ * proof for the same user (ruling R24): used by the /cuenta/segundo-factor
+ * page and its actions. Null otherwise; the caller signs the session out.
+ */
+export async function codeStep(session: SupabaseClient): Promise<SignInStep | null> {
+  const step = await signInStep(session);
+  if (!step) return null;
+  return (await readCodeStepProof(step.userId)) ? step : null;
 }
 
 /** Signs out this browser's session (no other device). Never throws. */

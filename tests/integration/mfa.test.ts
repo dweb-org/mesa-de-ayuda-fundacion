@@ -43,7 +43,7 @@ vi.mock("@/server/supabase-server", () => ({
 import { signIn } from "@/server/auth-actions";
 import { loginLimitKeys } from "@/server/login-limit";
 import { confirmFactor, startFactorSetup, verifyCode } from "@/server/mfa-actions";
-import { MFA_LIMIT, MFA_USED_WINDOW_SECONDS, mfaKey, mfaUsedKey } from "@/server/mfa-limit";
+import { LOGIN_PENDING_COOKIE, MFA_LIMIT, MFA_USED_WINDOW_SECONDS, mfaKey, mfaUsedKey, signLoginPending } from "@/server/mfa-limit";
 import { getSupabaseAdmin } from "@/server/supabase-admin";
 import { hitRateLimit } from "@/server/tickets";
 
@@ -80,11 +80,20 @@ async function user(label: string, staff: { setupUntil: string | null } | null) 
   return { email, password, userId: data.user.id };
 }
 
-/** A client signed in with the password only (aal1), used as the browser's session. */
+/**
+ * The code-step proof signIn sets after a correct password (R24, TASK-020),
+ * without login slots: for sessions these tests sign in directly.
+ */
+function passwordProof(userId: string) {
+  ctx.cookies.set(LOGIN_PENDING_COOKIE, { value: signLoginPending({ userId, keys: null }), options: {} });
+}
+
+/** A client signed in with the password only (aal1), used as the browser's session, with its code-step proof. */
 async function aal1(email: string, password: string): Promise<SupabaseClient> {
   const client = newClient();
-  const { error } = await client.auth.signInWithPassword({ email, password });
+  const { data, error } = await client.auth.signInWithPassword({ email, password });
   if (error) throw error;
+  passwordProof(data.user.id);
   ctx.current = client;
   return client;
 }
@@ -248,12 +257,14 @@ describe("entering the code", SLOW, () => {
     expect(await aalOf(client)).toBe("aal2");
 
     ctx.current = member.client;
+    passwordProof(member.userId);
     expect(
       await act(() =>
         verifyCode({ error: null }, codeForm(freshCode(member.factorSecret), { siguiente: "contrasena" })),
       ),
     ).toBe("redirect:/cuenta/contrasena");
     // Any other value is ignored.
+    passwordProof(member.userId);
     expect(
       await act(() => verifyCode({ error: null }, codeForm(freshCode(member.factorSecret), { siguiente: "//evil" }))),
     ).toBe("redirect:/inbox");
@@ -261,6 +272,7 @@ describe("entering the code", SLOW, () => {
 
   it("a malformed code is refused without counting", async () => {
     ctx.current = member.client;
+    passwordProof(member.userId);
     const before = await bucketCount(mfaKey(member.userId));
     expect(await act(() => verifyCode({ error: null }, codeForm("12345a")))).toEqual({ error: CODE_ERROR });
     expect(await bucketCount(mfaKey(member.userId))).toBe(before);
@@ -272,6 +284,7 @@ describe("entering the code", SLOW, () => {
     const limited = await staffSession(db, { label: "mfa-limit", role: "lector", run });
     sessions.push(limited);
     ctx.current = limited.client;
+    passwordProof(limited.userId);
     for (let i = 0; i < 5; i += 1) {
       expect(await act(() => verifyCode({ error: null }, codeForm(wrongCode(limited.factorSecret))))).toEqual({
         error: CODE_ERROR,
@@ -327,6 +340,7 @@ describe("entering the code", SLOW, () => {
     sessions.push(other);
     const spy = vi.spyOn(other.client.auth.mfa, "challengeAndVerify");
     ctx.current = other.client;
+    passwordProof(other.userId);
     // 2 earlier failures, so 3 slots are left; 10 codes race for them.
     for (let i = 0; i < 2; i += 1) await hitRateLimit(mfaKey(other.userId), 1000, MFA_LIMIT.windowSeconds);
     const results = await Promise.all(
@@ -390,13 +404,18 @@ describe("the pending login slots", SLOW, () => {
     expect(await act(() => signIn({ error: null, email: "" }, f))).toBe("redirect:/cuenta/segundo-factor");
     expect(ctx.cookies.has("login_pending")).toBe(true);
 
-    // Another member completes a code step in a browser holding A's cookie.
+    // Another member tries a code step in a browser holding A's cookie: since
+    // R24 (TASK-020) the cookie is also the code-step proof, so B is refused
+    // and signed out, and A's slots stay counted.
     const b = await staffSession(db, { label: "pending-b", role: "lector", run });
     sessions.push(b);
     ctx.current = b.client;
-    expect(await act(() => verifyCode({ error: null }, codeForm(totpCode(b.factorSecret))))).toBe("redirect:/inbox");
+    expect(await act(() => verifyCode({ error: null }, codeForm(totpCode(b.factorSecret))))).toEqual({
+      error: CODE_ERROR,
+    });
+    expect((await b.client.auth.getSession()).data.session).toBeNull();
     expect(await bucketCount(keys.emailIp)).toBe(1);
     expect(await bucketCount(keys.email)).toBe(1);
-    expect(ctx.cookies.has("login_pending")).toBe(false);
+    expect(ctx.cookies.has("login_pending")).toBe(true);
   });
 });

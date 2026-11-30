@@ -3,8 +3,9 @@ import "server-only";
 // The two-factor step of the staff sign-in (spec §5.5, ADR-0003, TASK-019).
 // Each action is a public endpoint (SEC-NEXT-001): it works only through the
 // request's own cookie session (never the service role for MFA), checks the
-// caller's step with signInStep() first, and signs out anyone who is not an
-// active member with a step open. Codes are limited per user (mfa-limit.ts):
+// caller's step with codeStep() first, and signs out anyone who is not an
+// active member with a step open, or whose browser holds no code-step proof
+// for them (the login_pending cookie of a fresh password sign-in, R24). Codes are limited per user (mfa-limit.ts):
 // a slot is reserved before Supabase sees the code and given back when it is
 // accepted. Every refusal gets the same message. No code, secret or email is
 // logged. Contract: docs/design/api-contract.md.
@@ -15,13 +16,13 @@ import { z } from "zod";
 import { safeErrorCode } from "./log-codes";
 import { LOGIN_LIMITS } from "./login-limit";
 import {
+  clearCodeStepProof,
+  codeStep,
   endSession,
-  LOGIN_PENDING_COOKIE,
   MFA_LIMIT,
   mfaKey,
-  readLoginPending,
+  readCodeStepProof,
   reserveCodeUse,
-  signInStep,
 } from "./mfa-limit";
 import { nowSeconds, SESSION_COOKIE, SESSION_COOKIE_ATTRIBUTES, signSessionLimit } from "./session-limit";
 import { staffMember } from "./staff";
@@ -47,7 +48,7 @@ export async function startFactorSetup(): Promise<
   { ok: true; qrSvg: string; secret: string; factorId: string } | { ok: false; error: "forbidden" | "failed" }
 > {
   const session = await getSupabaseSession();
-  const step = await signInStep(session);
+  const step = await codeStep(session);
   if (!step) {
     await endSession(session);
     return { ok: false, error: "forbidden" };
@@ -77,7 +78,7 @@ export async function startFactorSetup(): Promise<
 /** Confirms the factor being set up with its first code (fields `factorId`, `code`). */
 export async function confirmFactor(_prev: FactorState, form: FormData): Promise<FactorState> {
   const session = await getSupabaseSession();
-  const step = await signInStep(session);
+  const step = await codeStep(session);
   if (!step) {
     await endSession(session);
     return refused;
@@ -98,7 +99,7 @@ export async function confirmFactor(_prev: FactorState, form: FormData): Promise
  */
 export async function verifyCode(_prev: FactorState, form: FormData): Promise<FactorState> {
   const session = await getSupabaseSession();
-  const step = await signInStep(session);
+  const step = await codeStep(session);
   if (!step) {
     await endSession(session);
     return refused;
@@ -168,10 +169,9 @@ async function finish(session: SupabaseClient, userId: string, to: "/inbox" | "/
  * Not exported: a "use server" export would be a public endpoint.
  */
 async function onAal2(userId: string): Promise<void> {
-  const store = await cookies();
-  const pending = readLoginPending(store.get(LOGIN_PENDING_COOKIE)?.value);
-  store.set(LOGIN_PENDING_COOKIE, "", { path: "/cuenta", maxAge: 0 });
-  if (pending?.userId === userId) {
+  const pending = await readCodeStepProof(userId);
+  await clearCodeStepProof();
+  if (pending?.keys) {
     try {
       await refundRateLimit(pending.keys.emailIp, LOGIN_LIMITS.perEmailIp.windowSeconds);
       await refundRateLimit(pending.keys.email, LOGIN_LIMITS.perEmail.windowSeconds);
@@ -182,7 +182,7 @@ async function onAal2(userId: string): Promise<void> {
   }
   try {
     const now = nowSeconds();
-    store.set(SESSION_COOKIE, signSessionLimit({ userId, loginAt: now, lastAt: now }), { ...SESSION_COOKIE_ATTRIBUTES });
+    (await cookies()).set(SESSION_COOKIE, signSessionLimit({ userId, loginAt: now, lastAt: now }), { ...SESSION_COOKIE_ATTRIBUTES });
   } catch (error) {
     // Without the cookie the first staff page signs this session out again.
     console.error(`login: session-limit cookie not set [${safeErrorCode(error)}]`);
