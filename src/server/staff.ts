@@ -1,7 +1,8 @@
 import "server-only";
 // Staff operations. Each takes the caller's own Supabase session client,
-// checks it with is_staff() through that session, validates its input, and
-// only then writes with the service role. The server actions in
+// checks it and its role with staffCaller() through that session (spec §5.2:
+// a lector may read and add notes only), validates its input, and only then
+// writes with the service role. The server actions in
 // staff-actions.ts pass the request's session; tests pass a signed-in client.
 // Logs name only the ticket number (rule 7).
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -34,13 +35,25 @@ const ReplyInput = z.object({
   newStatus: Status.optional(),
 });
 
-/** The staff user's id, or null when the session is missing or not in `staff`. */
-export async function staffUserId(session: SupabaseClient): Promise<string | null> {
+export type StaffRole = "admin" | "lector";
+
+/**
+ * The caller's user id and role, or null when the session is missing or the
+ * caller is not active staff at aal2 (staff_role() is null unless is_staff()).
+ * Fails closed on any error.
+ */
+export async function staffCaller(session: SupabaseClient): Promise<{ userId: string; role: StaffRole } | null> {
   const { data, error } = await session.auth.getUser();
   if (error || !data.user) return null;
-  const { data: isStaff, error: rpcError } = await session.rpc("is_staff");
-  if (rpcError || isStaff !== true) return null;
-  return data.user.id;
+  const { data: role, error: rpcError } = await session.rpc("staff_role");
+  if (rpcError || (role !== "admin" && role !== "lector")) return null;
+  return { userId: data.user.id, role };
+}
+
+/** The admin's user id, or null for anyone else (a lector included). */
+async function adminUserId(session: SupabaseClient): Promise<string | null> {
+  const caller = await staffCaller(session);
+  return caller?.role === "admin" ? caller.userId : null;
 }
 
 const forbidden = { ok: false, error: "forbidden" } as const;
@@ -89,8 +102,11 @@ export async function staffReply(
   internal: boolean,
   newStatus?: TicketStatus,
 ): Promise<ActionResult<{ mailed: boolean }>> {
-  const userId = await staffUserId(session);
-  if (!userId) return forbidden;
+  const caller = await staffCaller(session);
+  if (!caller) return forbidden;
+  // A lector may add an internal note that leaves the status alone, nothing else.
+  if (caller.role !== "admin" && (internal !== true || newStatus !== undefined)) return forbidden;
+  const userId = caller.userId;
   const input = ReplyInput.safeParse({ number, body, internal, newStatus });
   if (!input.success) return invalid;
 
@@ -125,7 +141,7 @@ export async function staffReply(
 }
 
 export async function setStatus(session: SupabaseClient, number: string, status: TicketStatus): Promise<ActionResult> {
-  const userId = await staffUserId(session);
+  const userId = await adminUserId(session);
   if (!userId) return forbidden;
   const input = z.object({ number: Number_, status: Status }).safeParse({ number, status });
   if (!input.success) return invalid;
@@ -148,7 +164,7 @@ export async function setStatus(session: SupabaseClient, number: string, status:
  * email is sent, so a failure, a timeout or a crash leaves it set.
  */
 export async function reissueLink(session: SupabaseClient, number: string): Promise<ActionResult<{ mailed: boolean }>> {
-  const userId = await staffUserId(session);
+  const userId = await adminUserId(session);
   if (!userId) return forbidden;
   const input = Number_.safeParse(number);
   if (!input.success) return invalid;
@@ -171,7 +187,7 @@ export async function reissueLink(session: SupabaseClient, number: string): Prom
 }
 
 export async function deleteTicket(session: SupabaseClient, number: string): Promise<ActionResult> {
-  const userId = await staffUserId(session);
+  const userId = await adminUserId(session);
   if (!userId) return forbidden;
   const input = Number_.safeParse(number);
   if (!input.success) return invalid;
@@ -199,15 +215,14 @@ export async function deleteTicket(session: SupabaseClient, number: string): Pro
  * attachment id, made for this request only (never cached; SEC-NEXT-006).
  * The rows are read through the caller's session (RLS: staff select policy);
  * only the signing uses the service role, because the bucket has no policies.
- * forbidden without staff; not_found while ATTACHMENTS_ENABLED is off and for
+ * Both roles may call it. forbidden without staff; not_found while ATTACHMENTS_ENABLED is off and for
  * an unknown or malformed number. Read-only: no refresh.
  */
 export async function attachmentUrls(
   session: SupabaseClient,
   number: string,
 ): Promise<ActionResult<{ urls: Record<string, string> }>> {
-  const userId = await staffUserId(session);
-  if (!userId) return forbidden;
+  if (!(await staffCaller(session))) return forbidden;
   if (!attachmentsEnabled()) return notFound;
   const input = Number_.safeParse(number);
   if (!input.success) return notFound;

@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -33,14 +34,22 @@ function inboxHref(f: InboxFilters, change: Partial<InboxFilters> = {}): string 
   return qs ? `/inbox?${qs}` : "/inbox";
 }
 
+const heading = <h1 className="text-3xl/9 font-semibold">Casos</h1>;
+
+// The shell needs the caller's role (the Equipo link), so it renders with the
+// content; while that loads, the fallback shows it without admin links.
 export default function InboxPage({ searchParams }: PageProps<"/inbox">) {
   return (
-    <StaffShell signOutAction={signOut}>
-      <h1 className="text-3xl/9 font-semibold">Casos</h1>
-      <Suspense fallback={<InboxSkeleton />}>
-        <InboxContent searchParams={searchParams} />
-      </Suspense>
-    </StaffShell>
+    <Suspense
+      fallback={
+        <StaffShell role={null} signOutAction={signOut}>
+          {heading}
+          <InboxSkeleton />
+        </StaffShell>
+      }
+    >
+      <InboxContent searchParams={searchParams} />
+    </Suspense>
   );
 }
 
@@ -66,9 +75,17 @@ function InboxSkeleton() {
 }
 
 async function InboxContent({ searchParams }: { searchParams: PageProps<"/inbox">["searchParams"] }) {
-  const session = await requireStaffSession();
+  const { session, role } = await requireStaffSession();
   const filters = InboxFilters.parse(await searchParams);
+  return (
+    <StaffShell role={role} signOutAction={signOut}>
+      {heading}
+      <InboxBody session={session} filters={filters} />
+    </StaffShell>
+  );
+}
 
+async function InboxBody({ session, filters }: { session: SupabaseClient; filters: InboxFilters }) {
   let counts: Record<TicketStatus, number>;
   let list: Awaited<ReturnType<typeof listTickets>>;
   try {
