@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { caseCreatedEmail, ownerNotifyEmail, staffReplyEmail } from "@/server/mail-templates";
 
 const LINK = "https://soporte.example.org/c/SOP-000123#k=abc";
@@ -6,6 +6,9 @@ const LINK = "https://soporte.example.org/c/SOP-000123#k=abc";
 // The HTML layout loads the logo from APP_URL.
 beforeEach(() => {
   vi.stubEnv("APP_URL", "https://soporte.example.org/");
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("email copy (Spanish; never the case text)", () => {
@@ -61,6 +64,16 @@ describe("HTML part (foundation layout from reclutamiento)", () => {
     expect(html).not.toContain("<b>");
     expect(html).not.toContain("<script>");
     expect(html).toContain("&lt;b&gt;&quot;x&quot;&lt;/b&gt;");
+  });
+
+  it("escapes & first and single quotes, in text and in attributes", () => {
+    const html = staffReplyEmail("A & B's <i>", "https://e.org/?a=1&b='x'").html;
+    // Text: & becomes &amp; once (not &amp;lt;), ' becomes &#39;.
+    expect(html).toContain("A &amp; B&#39;s &lt;i&gt;");
+    expect(html).not.toContain("&amp;lt;");
+    // Attribute: the href cannot be closed by a single quote.
+    expect(html).toContain('href="https://e.org/?a=1&amp;b=&#39;x&#39;"');
+    expect(html).not.toContain("b='x'");
   });
 
   it("owner notices carry no link", () => {
