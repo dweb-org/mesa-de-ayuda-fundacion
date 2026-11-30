@@ -14,7 +14,7 @@ export const TRANSPORT_TIMEOUTS = {
 let transport: Transporter | undefined;
 let from = "";
 
-export async function sendMail(to: string, subject: string, text: string): Promise<void> {
+export async function sendMail(to: string, subject: string, text: string, html?: string): Promise<void> {
   if (!transport) {
     const env = mailEnv();
     transport = nodemailer.createTransport({
@@ -29,5 +29,5 @@ export async function sendMail(to: string, subject: string, text: string): Promi
     });
     from = env.MAIL_FROM;
   }
-  await transport.sendMail({ from, to, subject, text });
+  await transport.sendMail({ from, to, subject, text, ...(html ? { html } : {}) });
 }

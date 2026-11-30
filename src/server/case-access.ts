@@ -219,7 +219,7 @@ export async function requesterReply(
   try {
     await withinBudget(mailSendBudgetMs(), async () => {
       const mail = ownerNotifyEmail(result.number, result.source, "respuesta");
-      await sendMail(ownerNotifyAddress(), mail.subject, mail.text);
+      await sendMail(ownerNotifyAddress(), mail.subject, mail.text, mail.html);
     });
   } catch {
     console.error(`case: owner notice not sent for ${result.number} (${result.source})`);

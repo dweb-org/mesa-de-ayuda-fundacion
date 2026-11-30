@@ -1,0 +1,57 @@
+{
+  "id": "TASK-014",
+  "title": "Branded HTML emails reusing the reclutamiento layout",
+  "objective": "Send every help-desk email with the Fundación Mujeres de Luz look already used by reclutamiento (projects/reclutamiento/app/api/mailer.php, email_html_layout): cream background, purple #730073 top band, logo, #3A1233 text, footer.",
+  "type": "FEATURE",
+  "priority": "P3",
+  "complexity": "LOW",
+  "effort": "S",
+  "work_status": "VERIFIED",
+  "proposed_solution": "Port email_html_layout to src/server/mail-templates.ts as layout(inner): same table markup, inline styles and colors; logo copied byte-for-byte to public/email/logo-fundacion-320.png and referenced as `${appUrl()}/email/logo-fundacion-320.png`. Each template (caseCreatedEmail, staffReplyEmail, ownerNotifyEmail) returns { subject, text, html }; the text part stays exactly as today. Every interpolated value is HTML-escaped; only the system-built case link is rendered as a link. Footer keeps soporte's no-reply wording ('Mesa de ayuda · Este es un mensaje automático; no respondas a este correo.') instead of reclutamiento's 'responde a este correo', and omits the policy link (soporte has no policy_url setting). sendMail(to, subject, text, html?) passes html to nodemailer as the alternative part; callers in tickets.ts, case-access.ts and staff.ts pass mail.html. Email content still never includes case text or answers.",
+  "acceptance_criteria": [
+    "Each email is multipart/alternative: the existing plain-text part unchanged plus an HTML part with the reclutamiento layout (colors #FFF6E8, #730073, #3A1233, logo, footer)",
+    "The HTML logo src is APP_URL + /email/logo-fundacion-320.png and the file is served from public/",
+    "All interpolated values in the HTML are escaped; the only anchor in sender emails is the case link; owner notices contain no link",
+    "The footer states the message is automatic and must not be replied to",
+    "No case text, answer or personal data beyond today's content appears in either part",
+    "npm run check and unit tests pass; existing mail tests unchanged except for the added html argument"
+  ],
+  "affected_files": [
+    "src/server/mail-templates.ts",
+    "src/server/mail.ts",
+    "src/server/tickets.ts",
+    "src/server/case-access.ts",
+    "src/server/staff.ts",
+    "public/email/logo-fundacion-320.png",
+    "tests/unit/mail-templates.test.ts",
+    "tests/unit/mail.test.ts"
+  ],
+  "approval_id": "APR-005",
+  "requirement_ids": [],
+  "depends_on": [],
+  "tests": [
+    "tests/unit/mail-templates.test.ts",
+    "tests/unit/mail.test.ts"
+  ],
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-11-30-03.txt",
+      "environment": "local",
+      "description": "npm run check passed (lint, typecheck, 144 unit tests in 21 files, build, check:keys); mail-templates.test.ts covers colors, logo src, single case-link href, escaping, owner notices without link; mail.test.ts covers html passthrough. Integration tests (need local Supabase) not run; they destructure sendMail args and are unaffected by the added fourth argument."
+    },
+    {
+      "kind": "review",
+      "ref": "reviewer-agent TASK-014",
+      "environment": "local",
+      "description": "Separate read-only session: APPROVE, no blocking comments. Layout matches reclutamiento email_html_layout tag for tag; logo sha256 identical; plain-text part byte-identical to HEAD; security pass clean. Non-blocking: owner notices now need APP_URL (fails as 'not sent', not a crash); tests/unit/mail-templates.test.ts stubs APP_URL without unstubAllEnvs (file-local); task text named emailLayout (fixed here)."
+    }
+  ],
+  "authors": [
+    "Claude (session on branch claude/reuse-email-template-reclutamiento-2a077b)"
+  ],
+  "reviewers": [
+    "reviewer-agent TASK-014"
+  ],
+  "reviewer": "reviewer-agent TASK-014"
+}
