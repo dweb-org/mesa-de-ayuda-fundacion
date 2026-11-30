@@ -73,7 +73,7 @@ In every option:
 - **Address:** `soporte.fundacionmujeresdeluz.org`, added as one DNS record in the SureServer panel pointing at the app host (a CNAME for Vercel or Render; for Cloudflare Workers the zone would have to be on Cloudflare or use Cloudflare's custom hostnames, UNVERIFIED for this setup). An explicit record for `soporte` answers instead of the wildcard `*` record. The app host issues its own certificate; the hosting's wildcard certificate is not used. Cost: none.
 - **DNS stays at SureServer.** Moving the domain's nameservers to Cloudflare is not needed: Turnstile works without it, and the move would put every subdomain and the Google Workspace MX records at stake.
 - **Daily job:** not on the SureServer cron slots, which are all taken and run PHP scripts. It stays with the app host (Vercel Cron today), or an outside HTTP scheduler (GitHub Actions schedule, cron-job.org) on hosts without one. The route takes its secret in the `Authorization` header, not the URL, so the URL-token risk that made the sibling repository reject outside schedulers (ADR-012 option 4, finding SEC-06) does not apply.
-- **Email:** the foundation's SMTP mailbox (spec), for example the hosting's `mail.s438.sureserver.com` on 465 or 587, with Mailjet or Brevo as a free backup.
+- **Email:** Brevo's SMTP relay (free plan, 300 per day), sending as `no-responder@avisos.fundacionmujeresdeluz.org`, set up and tested on 2026-11-30 (`docs/operations/deployment.md`, "Email"). The hosting's mailboxes cannot be used: they are off while the domain's mail is with Google Workspace, and turning them on would deliver the hosting's own mail for the domain locally instead of to Google. Brevo is a new processor of senders' email addresses outside Colombia; the adviser's approval must name it.
 - **Turnstile:** Cloudflare, free.
 
 ## Decision
@@ -102,3 +102,4 @@ PROPOSED, pending the owner's choice:
 | 2026-11-30 | PROPOSED | Claude (agent) |
 | 2026-11-30 | PROPOSED, amended: the foundation's SureServer hosting (subdomain, DNS, cron slots, SMTP) added to the context and options; Cloudflare kept for Turnstile only, not DNS | Claude (agent) |
 | 2026-11-30 | PROPOSED, amended: Vercel Hobby cron, duration and request body limits checked on Vercel's docs and added to the facts table | Claude (agent) |
+| 2026-11-30 | PROPOSED, amended: email goes through Brevo (owner's choice) because the hosting's mailboxes are off while the domain's mail is with Google Workspace | Claude (agent) |

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Smoke test of a deployment (TASK-007, plan Task 7 step 4).
-//   SUPPORT_SECRET=<the source's signing secret> node scripts/smoke.mjs <APP_URL> <source>
+//   SUPPORT_SECRET=<the source's signing secret> [SMOKE_EMAIL=<address>] node scripts/smoke.mjs <APP_URL> <source>
 // The secret is read from the environment, never from the command line, so it
 // does not show in shell history or the process list.
 // 1. Sends one signed synthetic case to POST /api/intake/v1/cases; expects 201 and a SOP- number.
@@ -27,7 +27,8 @@ const body = JSON.stringify({
   sender_kind: "candidate",
   sender_ref: `MDL-SMOKE${Date.now().toString(36).toUpperCase()}`,
   name: "Prueba Smoke",
-  email: "smoke-test@example.com",
+  // SMOKE_EMAIL: a mailbox you can read, to check the "Recibimos tu caso" email.
+  email: process.env.SMOKE_EMAIL || "smoke-test@example.com",
   category: "otro",
   subject: "Prueba de despliegue (smoke test)",
   message: "Caso sintético creado por scripts/smoke.mjs. Se puede cerrar o eliminar.",

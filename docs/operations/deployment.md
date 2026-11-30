@@ -31,7 +31,25 @@ Names only; values live in Vercel.
 | `LOGIN_LIMIT_SECRET`, `CRON_SECRET` | Secret | Generated (`openssl rand -hex 32`) and piped into Vercel, never printed |
 | `SUPPORT_SECRET_RECLUTAMIENTO` | Secret | Generated; a copy is in the owner's `~/.config/mesa-de-ayuda/support-secret-reclutamiento` (mode 600) for the smoke test and, later, the recruitment site |
 | `ATTACHMENTS_ENABLED`, `HEIC_ENABLED` | Config | `false` |
-| Not set yet | — | `SUPPORT_SECRET_VOLUNTARIADO` (voluntariado cases are refused), `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, `OWNER_NOTIFY_EMAIL`, `MAIL_SEND_BUDGET_MS`. Without mail settings every email fails safely: cases are stored and marked "correo no enviado". |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` | Config | `smtp-relay.brevo.com`, `587` (STARTTLS required by the app), the Brevo SMTP login |
+| `SMTP_PASS` | Secret | Brevo SMTP key "Soporte App", pasted by the owner |
+| `MAIL_FROM` | Config | `Mesa de ayuda <no-responder@avisos.fundacionmujeresdeluz.org>` |
+| `OWNER_NOTIFY_EMAIL` | Config | `dweb@fundacionmujeresdeluz.org` |
+| Not set yet | — | `SUPPORT_SECRET_VOLUNTARIADO` (voluntariado cases are refused), `MAIL_SEND_BUDGET_MS` (default 15000). |
+
+## Email (Brevo, set up 2026-11-30)
+
+- **Why Brevo:** the domain's mail is in Google Workspace, so the SureServer hosting has its mailboxes off ("configurado para usar un servidor de mail externo"). SMTP login to `no-responder@` failed, and Webmail is disabled. Turning the hosting's mail back on would deliver the hosting's own mail for the domain (for example the recruitment alerts to `atalento@`) locally instead of to Google, so it was not done. The owner chose a free transactional service over Google Workspace SMTP.
+- **Account:** Brevo, free plan (300 emails per day), owned by `dweb@fundacionmujeresdeluz.org`. Cost class: free, usage-limited (GOV-PRIN-021).
+- **Sending domain:** `avisos.fundacionmujeresdeluz.org`, authenticated in Brevo with individual DNS records (not Brevo-managed NS), added in SureServer with the owner's approval:
+  - `avisos` TXT (Brevo code);
+  - `brevo1._domainkey.avisos` and `brevo2._domainkey.avisos` CNAME (DKIM);
+  - `_dmarc.avisos` TXT `v=DMARC1; p=none; rua=mailto:rua@dmarc.brevo.com`.
+  - The domain's own MX, SPF and DMARC records are unchanged.
+- **No branded tracking subdomain.** The 2026-11-30 test showed the case link in a delivered plain-text email pointing straight to soporte, not through a Brevo redirect. Keep click tracking off: Brevo relays each email and could otherwise log the case token.
+- **IP allowlist for SMTP keys: off** (owner approval, 2026-11-30). Vercel Hobby has no fixed outbound IP, and with it on Brevo refused every send. The SMTP key alone guards sending; if it is exposed, delete it in Brevo, generate a new one and replace `SMTP_PASS`.
+- **`no-responder@` mailbox on the hosting:** its password was reset on 2026-11-30 during this work. Recruitment does not use it (SMTP is off in its `config.php`; it sends with `mail()`). Whether voluntariado uses it was not checked.
+- **Test:** SOP-000004 (synthetic), with both emails ("Recibimos tu caso" and "Nuevo caso … (Reclutamiento)") shown as Delivered in Brevo's logs. SOP-000002 and SOP-000003 have "correo no enviado" from the earlier attempts.
 
 ## Supabase settings
 
@@ -64,6 +82,8 @@ vercel deploy --prod
 SUPPORT_SECRET="$(cat ~/.config/mesa-de-ayuda/support-secret-reclutamiento)" node scripts/smoke.mjs https://soporte.fundacionmujeresdeluz.org reclutamiento
 ```
 
+Add `SMOKE_EMAIL=<a mailbox you can read>` to receive the "Recibimos tu caso" email; the default is an `example.com` address.
+
 2026-11-30 result: exit 0. Intake 201 `SOP-000001` (synthetic); case read with a wrong token 404. Also checked: `/login` 200 with the ADR-0001 headers and HSTS; `http://` redirects (308) to `https://`; Let's Encrypt certificate until 2027-02-28; `/api/cron/daily` without the secret 401; unsigned intake 401; functions in `gru1`.
 
 ## Rotating secrets
@@ -75,6 +95,7 @@ Generate a new value, replace it in Vercel (`vercel env add <NAME> production --
 - [ ] The data protection adviser's approval
 - [ ] ADR-0002 accepted, with paid plans or the free-plan risks accepted on record
 - [ ] Privacy text updated in both sites
-- [ ] Mail settings set and a test email received
+- [x] Mail settings set and a test email received (2026-11-30, Brevo)
+- [ ] The adviser's approval also names Brevo (outgoing email processor)
 - [ ] `supabase test db` run against the hosted database
 - [ ] The sites' `SUPPORT_API_URL` and secrets set (FUNDACION integration plan)
