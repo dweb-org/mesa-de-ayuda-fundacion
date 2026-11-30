@@ -54,7 +54,7 @@ Sources: Cloudflare's official docs, read on 2026-11-30 (Workers limits page mod
 | Render free (itsfree.dev) | 750 instance hours/month; "Services sleep after 15 idle minutes" | A normal Node server, so `sharp` and `nodemailer` should run unchanged. Cold starts risk timeouts on case forwarding from the PHP sites |
 | Supabase Free (itsfree.dev, freetier.co) | 2 projects, 500 MB database, 1 GB storage, 5 GB egress | Testing. Pauses when inactive (spec; not stated by either site) |
 | Neon Free (itsfree.dev) | 0.5 GB per project; scales to zero after 5 idle minutes | Only matters if the app leaves Supabase |
-| Mailjet Free (itsfree.dev) | 6,000 emails/month, 200/day, SMTP | Backup if the mailbox can't be reached from the host |
+| Mailjet Free (itsfree.dev) | 6,000 emails/month, 200/day, SMTP | Alternative to Brevo (not used) |
 | Brevo Free (itsfree.dev) | 300 emails/day | Chosen on 2026-11-30 for all email; its SMTP relay was confirmed on Brevo's own docs (`smtp-relay.brevo.com`, ports 587 and 465) |
 | cron-job.org, Cronhooks (5 schedules), GitHub Actions schedule | HTTP schedulers | Can call `/api/cron/daily` on any host |
 

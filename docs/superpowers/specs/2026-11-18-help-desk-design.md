@@ -45,7 +45,7 @@ Today, support cases from the foundation's two sites reach the owner through dif
 - **Hosting facts:**
   - Outbound HTTPS from PHP works in production: the sites already call Cloudflare Turnstile with `curl_init`, falling back to `file_get_contents`.
   - All 3 cron slots are used (ADR-003), so the PHP side gets no retry queue.
-  - The sites send email over SMTP with the foundation's mailbox (`api/mailer.php`).
+  - The sites send email over SMTP with the foundation's mailbox (`api/mailer.php`). *(Note 2026-11-30: the recruitment site's SMTP settings have been off since 2026-11-11; it sends with the hosting's `mail()`. See `docs/operations/deployment.md`, "Email".)*
 - **FUNDACION's rules for its own changes:**
   - Every admin endpoint uses the guard sequence.
   - Every permission change gets a test.
@@ -164,7 +164,7 @@ How replies reach senders was decided separately:
 - **What the page shows:** the subject, the non-internal messages and the status, greeting the sender by first name only.
 - **Reply box:** rate-limited per link, with Cloudflare Turnstile as on the sites.
 - **Email to the sender:** sent when a case is created and on every staff reply. It holds the ticket number, a line saying there is an answer, and the link; never the answer text.
-- **Sending:** emails go from the help desk over SMTP with the foundation's mailbox, the same one the sites use, so no new email provider is needed. *(builder confirms Vercel can reach the SMTP port; if not, a transactional email provider needs a new decision)*
+- **Sending:** emails go from the help desk over SMTP with the foundation's mailbox, the same one the sites use, so no new email provider is needed. *(builder confirms Vercel can reach the SMTP port; if not, a transactional email provider needs a new decision)* *Superseded 2026-11-30: the hosting's mailboxes are off while the domain's mail is with Google Workspace, so the help desk sends through Brevo (ADR-0002; `docs/operations/deployment.md`, "Email").*
 - **Lifetime:** a link stops working when its ticket is deleted by retention or the link is revoked.
 
 ### 5.7 Forms in the two sites (FUNDACION repository)

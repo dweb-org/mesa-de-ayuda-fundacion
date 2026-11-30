@@ -3,8 +3,8 @@
 ## 1. Scope
 
 - **System:** the help desk for the foundation's recruitment and volunteering sites. Candidates, volunteers and recruitment managers send cases; the owner answers them in one place.
-- **Version:** 0.3 (2026-11-18: owner follow-up decisions on the login limits and HSTS; 0.2: ASVS level chosen by the owner; login limits, HSTS and case-link rules updated in the final fix wave).
-- **Date:** 2026-11-18.
+- **Version:** 0.4 (2026-11-30: email through Brevo, with the SMTP relay asset, the processor and the exposed-SMTP-key threat; 0.3, 2026-11-18: owner follow-up decisions on the login limits and HSTS; 0.2: ASVS level chosen by the owner; login limits, HSTS and case-link rules updated in the final fix wave).
+- **Date:** 2026-11-30.
 - **Authors:** Claude (agent), for the owner.
 - **Reviewers:** to be named by the owner.
 - **Status:** proposal. Until the data protection adviser approves, only test data goes in.
@@ -121,6 +121,10 @@ With one staff user and an unpublished address the risk is small and accepted. R
 ### Accepted: attachment buckets are not backed up (SEC-SUPA-013)
 
 `attachments` and `attachments-incoming`: no backup. Reason: short-lived support evidence deleted with its ticket; a backup would keep copies after erasure. The restore test (SEC-BASE-004) covers the database only and records that the buckets are excluded by this decision. **Decided by:** the owner, Karina Vargas Rios, 2026-11-18. A lost image does not lose the case text. There is no separate backup plan document yet; when one is written, it carries this same line.
+
+### Accepted: SMTP key without an IP allowlist
+
+Brevo's IP allowlist for SMTP keys is off, because Vercel Hobby has no fixed outbound IP; with it on, Brevo refused every send. The SMTP key alone guards sending. Impact and controls are in the section 4 row "SMTP key exposed". **Decided by:** the owner, Karina Vargas Rios, 2026-11-30. Revisit if the app moves to a host with a fixed outbound IP, or if Brevo's logs show sends the app did not make.
 
 ### Open items
 
