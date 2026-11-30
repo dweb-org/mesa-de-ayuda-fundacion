@@ -6,7 +6,9 @@
 // 1. Sends one signed synthetic case to POST /api/intake/v1/cases; expects 201 and a SOP- number.
 // 2. Reads POST /api/case with a wrong token; expects 404.
 // Exits 0 when both pass. It creates one real ticket with synthetic data only
-// (sender MDL-SMOKE…, an example.com address); close or delete it afterwards.
+// (sender MDL-SMOKE…, an example.com address unless SMOKE_EMAIL is set); close
+// or delete it afterwards. With SMOKE_EMAIL, that real mailbox is stored on the
+// ticket and receives the "Recibimos tu caso" email, so use your own mailbox.
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 
 const [appUrl, source] = process.argv.slice(2);

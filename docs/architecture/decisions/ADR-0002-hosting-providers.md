@@ -18,7 +18,7 @@ The owner asked which free providers can host the help desk, starting from the l
 - A Node.js server, not static hosting: server rendering with `cacheComponents` and partial prerendering (`next.config.ts`), API routes with `maxDuration = 60` (`src/app/api/cron/daily/route.ts`, `src/app/api/case/attachments/confirm/route.ts`), native `sharp` and `libheif-js` for photo checks (`src/server/image-check.ts`, `src/server/heic-decode.ts`), and `nodemailer` over SMTP (`src/server/mail.ts`).
 - Supabase: Postgres 17 with RLS and RPCs (`supabase/migrations/`, 16 migrations), Supabase Auth for staff, and Supabase Storage with direct browser uploads and 60-second signed URLs (addendum; ADR-0001 consequences). Leaving Supabase would mean rewriting the data, auth and storage layers.
 - One daily scheduled job: `GET /api/cron/daily` with `Authorization: Bearer ${CRON_SECRET}`, and it fails closed without the secret (`route.ts:20-27`). Any HTTP scheduler can call it; today `vercel.json` schedules it at `0 7 * * *`.
-- Email: the foundation's existing SMTP mailbox (spec), so no new email provider is needed.
+- Email: the foundation's existing SMTP mailbox (spec), so no new email provider is needed. *Superseded 2026-11-30: the hosting's mailboxes are off while the domain's mail is with Google Workspace; email goes through Brevo (see "In every option", Email).*
 - Turnstile: Cloudflare, already free and in use (ADR-0001).
 - Region: closest to Colombia. Today that is Vercel `gru1` and Supabase `sa-east-1` (spec).
 - Constraints already on record: Vercel Hobby excludes this use, a free Supabase project pauses when inactive (spec §6 step 8), and the data protection adviser must approve storing data outside Colombia before real data goes in (threat model).
@@ -55,7 +55,7 @@ Sources: Cloudflare's official docs, read on 2026-11-30 (Workers limits page mod
 | Supabase Free (itsfree.dev, freetier.co) | 2 projects, 500 MB database, 1 GB storage, 5 GB egress | Testing. Pauses when inactive (spec; not stated by either site) |
 | Neon Free (itsfree.dev) | 0.5 GB per project; scales to zero after 5 idle minutes | Only matters if the app leaves Supabase |
 | Mailjet Free (itsfree.dev) | 6,000 emails/month, 200/day, SMTP | Backup if the mailbox can't be reached from the host |
-| Brevo Free (itsfree.dev) | 300 emails/day | Backup (SMTP not stated by the site) |
+| Brevo Free (itsfree.dev) | 300 emails/day | Chosen on 2026-11-30 for all email; its SMTP relay was confirmed on Brevo's own docs (`smtp-relay.brevo.com`, ports 587 and 465) |
 | cron-job.org, Cronhooks (5 schedules), GitHub Actions schedule | HTTP schedulers | Can call `/api/cron/daily` on any host |
 
 ## Options considered
@@ -103,3 +103,4 @@ PROPOSED, pending the owner's choice:
 | 2026-11-30 | PROPOSED, amended: the foundation's SureServer hosting (subdomain, DNS, cron slots, SMTP) added to the context and options; Cloudflare kept for Turnstile only, not DNS | Claude (agent) |
 | 2026-11-30 | PROPOSED, amended: Vercel Hobby cron, duration and request body limits checked on Vercel's docs and added to the facts table | Claude (agent) |
 | 2026-11-30 | PROPOSED, amended: email goes through Brevo (owner's choice) because the hosting's mailboxes are off while the domain's mail is with Google Workspace | Claude (agent) |
+| 2026-11-30 | PROPOSED, amended: the earlier "no new email provider" line marked superseded and the Brevo row of the facts table updated (PR #4 review comments) | Claude (agent) |

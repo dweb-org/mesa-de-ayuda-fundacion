@@ -227,7 +227,7 @@ Next.js Server Actions are public endpoints (SEC-NEXT-001). Each of the ticket a
 | Integration | Direction | Authentication | Retries and failure handling |
 |---|---|---|---|
 | The two PHP sites → intake and erase | Inbound | Per-source HMAC (§2.1) | Intake: the site's 6 s timeout and one retry; a repeat answers with the same ticket. Erase: pending-erasure table, retried on the next cron run |
-| SMTP (the foundation's mailbox) | Outbound | `SMTP_USER` / `SMTP_PASS`; implicit TLS on port 465, STARTTLS required on any other port | No retry. A failure leaves "correo no enviado"; "Reenviar enlace" sends again |
+| SMTP relay (Brevo, `smtp-relay.brevo.com`; docs/operations/deployment.md) | Outbound | `SMTP_USER` / `SMTP_PASS` (a Brevo SMTP key); implicit TLS on port 465, STARTTLS required on any other port | No retry. A failure leaves "correo no enviado"; "Reenviar enlace" sends again |
 | Cloudflare Turnstile siteverify | Outbound | `TURNSTILE_SECRET` | 5 s timeout; any failure refuses the reply (422) |
 | Supabase (Postgres, Auth) | Outbound | Service-role key in `src/server/**` only; staff sessions for `is_staff()` | No retry; errors answer 500 or `failed` with a logged code |
 | Supabase Storage (buckets `attachments-incoming`, `attachments`) | Outbound from the server; inbound PUT from the sender's browser | Service-role key in `src/server/attachment-storage.ts`; the browser holds only a one-time signed upload URL into the quarantine bucket | No retry. A failed upload URL, download or clean write answers 500; a failed quarantine delete is only logged, and the daily sweep (A4) removes the object |
