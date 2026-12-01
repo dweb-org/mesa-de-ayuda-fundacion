@@ -1,0 +1,15 @@
+{
+  "id": "APR-009",
+  "approver": "Karina Vargas Rios",
+  "amends": "APR-007",
+  "scope": [
+    "DESIGN-staff-accounts-spec-2026-11-30",
+    "TASK-017",
+    "TASK-019",
+    "TASK-021",
+    "TASK-022"
+  ],
+  "granted_at": "2026-12-01T01:44:00Z",
+  "expires_at": "2026-12-31T23:59:59Z",
+  "conditions": "Given in chat ('Acknowledge and merge') after the request listed each change (AI-LLMSEC-010). The owner acknowledges design changes made after APR-007 that make the rules stricter, and approves merging PR #11: is_staff() and staff_role() also require a verified factor created inside the 72-hour window ending at staff.mfa_setup_until and a JWT session created at or after staff.sessions_valid_after, reading auth.mfa_factors and auth.sessions; staff_member_status().has_factor counts only a factor inside that window; the code step uses one uniform message for all its refusals; TOTP codes are single use; public.staff_team_action takes optional p_role and p_display_name inputs used only by the invite action. The spec was updated to match. Not included: any production deploy, applying the migration to the hosted database, or changing hosted Supabase or Vercel settings; each still needs the owner's separate go-ahead. The session-timeout decision (Supabase Pro plan or recorded acceptance) stays open."
+}
