@@ -43,7 +43,7 @@
 ### Idle and absolute session limits
 
 1. **Enforced by soporte** (chosen; the builder's call, accepted by the owner): an httpOnly, SameSite=Lax, Secure cookie with the login time and last activity, signed with HMAC-SHA256 under a new server secret `SESSION_LIMIT_SECRET`, checked by `staffCaller()` and the staff pages. Works on any Supabase plan and is tested in the repository.
-2. **Supabase's own session timeouts.** Not chosen: availability depends on the Supabase plan (not verified for this project's plan) and the behaviour is configured outside the repository and not tested here.
+2. **Supabase's own session timeouts.** Not chosen: time-boxed sessions and the inactivity timeout are Supabase Pro-plan features and this project is on the Free plan, so it would mean upgrading, cost class paid, recurring (GOV-PRIN-021; source: Supabase docs, "User sessions" guide, supabase.com/docs/guides/auth/sessions, read 2026-11-30; recorded in `docs/operations/deployment.md`, "Open decision for the owner"), and the behaviour is configured outside the repository and not tested here.
 3. Keep the current approach (no idle or absolute limit). Leaves the help desk with no idle or absolute session timeout, while the threat model holds the Session Management chapter (V7) to ASVS L2 (`docs/security/threat-model.md` §1) and the owner decided both limits (spec §7; REQ-013).
 
 ## Decision

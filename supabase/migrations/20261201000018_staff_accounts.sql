@@ -41,6 +41,16 @@ alter table public.staff
 -- an authenticator. '__OWNER_NAME__' is a placeholder: the owner replaces it
 -- with their own name when applying this migration to the hosted database.
 -- No real name is kept in the repository.
+-- The update below has no where clause, so refuse to run it when more than
+-- one staff row exists (hosted: exactly the owner's row; local: none).
+do $$
+begin
+  if (select count(*) from public.staff) > 1 then
+    raise exception 'staff_accounts: expected at most one staff row, found %',
+      (select count(*) from public.staff);
+  end if;
+end $$;
+
 update public.staff
 set role = 'admin',
     display_name = '__OWNER_NAME__',

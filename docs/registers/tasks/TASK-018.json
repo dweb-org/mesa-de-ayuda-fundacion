@@ -59,6 +59,12 @@
       "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
       "environment": "documentation",
       "description": "Task review APPROVE, with the authorization security pass APPROVE in the same review; Minors deferred. Task-level review only; the final whole-branch review is still pending, so the task stays IN_REVIEW (not VERIFIED)"
+    },
+    {
+      "kind": "document",
+      "ref": "9d269b3..261341e (final whole-branch review; the review record is kept by the orchestrator, not committed)",
+      "environment": "local",
+      "description": "Separate authorization security pass (CQ-REVIEW-004) in the final whole-branch review, reviewer final-reviewer-agent TASK-016..023: no findings. Checked: staffReply refuses lector; setStatus, reissueLink and deleteTicket pass adminUserId; staff RPCs executable by service_role only; authenticated has only SELECT policies plus the column grant on public.staff; Equipo actions check admin"
     }
   ],
   "author": "Claude implementer agent (Sonnet 5.5)",
