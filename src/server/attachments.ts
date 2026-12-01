@@ -5,7 +5,9 @@ import "server-only";
 // not_found, and the per-link limits are keyed by link id, never the token.
 //
 // 1. requestUploadSlots: pending rows (3 per message, 20 per ticket) and one
-//    signed upload URL each into the private quarantine bucket.
+//    signed upload URL each into the private quarantine bucket. The intake
+//    route asks for a new case's slots with createSlotsForLink (its link is
+//    found by findIntakeLink, not by token).
 // 2. The browser PUTs each file to its URL; the bucket checks only the
 //    declared type and the 8 MiB limit.
 // 3. confirmUploads: per id, in turn (never in parallel, so at most one HEIC
@@ -43,6 +45,15 @@ const CONCURRENT_POLL_MS = 200;
 export async function requestUploadSlots(number: unknown, token: unknown, count: number): Promise<SlotResult> {
   const link = await findActiveLink(number, token);
   if (!link) return { result: "not_found" };
+  return createSlotsForLink(link, count);
+}
+
+/**
+ * Pending rows and signed upload URLs for `count` images (1–3; the database
+ * refuses anything else as limit) on this link, within the per-link limit.
+ * Used by the case page (requestUploadSlots) and by the intake route for a new case.
+ */
+export async function createSlotsForLink(link: ActiveLink, count: number): Promise<SlotResult> {
   const { attach } = CASE_LIMITS;
   if (!(await hitRateLimit(`case:attach:${link.linkId}`, attach.limit, attach.windowSeconds))) {
     return { result: "rate_limited" };

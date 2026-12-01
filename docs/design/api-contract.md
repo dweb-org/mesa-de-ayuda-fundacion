@@ -49,13 +49,14 @@ Creates a ticket from a case the site has already checked (spec §5.7).
 |---|---|
 | `request_id` | UUID, unique per source; the idempotency key |
 | `sender_kind` | `candidate`, `volunteer`, `manager` or `visitor` (`visitor` added 2026-12-01: additive, v1) |
-| `sender_ref` | string, 1–64: candidate code `MDL-…`, volunteer ID or team user ID |
+| `sender_ref` | string, 1–64: candidate code `MDL-…`, volunteer ID or team user ID; visitor: the site's SHA-256 (lowercase hex) of the sender's normalized email |
 | `name` | string, 1–120 |
 | `email` | valid address, ≤ 254 |
 | `category` | `postulacion`, `cuenta`, `documentos`, `eventos_horas`, `otro`, `sitio`, `acceso` or `sugerencia` (`sitio`, `acceso`, `sugerencia` added 2026-12-01: additive, v1) |
 | `subject` | string, 1–150 |
 | `message` | string, 1–5000 |
 | `context` | optional string, ≤ 500 (page, vacancy title) |
+| `attachments` | optional integer, 0–3: images the sender will upload to the new case (added 2026-12-01: additive, v1) |
 
 Text is stored exactly as sent (no trimming or escaping) and always rendered as text. Unknown fields are ignored.
 
@@ -65,13 +66,15 @@ Text is stored exactly as sent (no trimming or escaping) and always rendered as 
 
 | Status | Body | When |
 |---|---|---|
-| 201 | `{ "number": "SOP-000123" }` | A new ticket was created |
-| 200 | `{ "number": "SOP-000123" }` | A repeat of a `request_id` already used by a case from this source: the stored result, whatever the body says. **Bodies are not compared**; a repeat never creates a ticket or sends an email |
+| 201 | `{ "number": "SOP-000123", "uploads": [{ "id": "<uuid>", "uploadUrl": "<signed URL>" }] }` | A new ticket was created; `uploads` as below |
+| 200 | `{ "number": "SOP-000123", "uploads": [] }` | A repeat of a `request_id` already used by a case from this source: the stored result, whatever the body says. **Bodies are not compared**; a repeat never creates a ticket or sends an email |
 | 401 | `{ "error": "unknown_source" \| "stale" \| "bad_signature" }` | §2.1 |
 | 410 | `{ "error": "erased" }` | A repeat of a case whose ticket has since been erased (§2.3 or by staff). Nothing is created: erasure is not undone by a retry |
 | 422 | `{ "error": "invalid", "fields": [...] }` | Field names that failed validation, for example `["message"]`; `[]` when the body is not JSON; `["request_id"]` when this `request_id` was already used by an **erase** request from this source |
 | 429 | `{ "error": "rate_limited" }` | Over a limit below |
 | 500 | `{ "error": "internal" }` | Anything else; the site shows "not sent, try again" and keeps the text (spec §5.7) |
+
+**Upload slots** (`uploads`, added 2026-12-01: additive, v1; TASK-025). A new case with `attachments` > 0 while `ATTACHMENTS_ENABLED` is on gets one slot per image on the ticket's intake link (its oldest non-revoked link, `findIntakeLink`): a pending `attachments` row and a signed upload URL into the quarantine bucket, exactly as the case page's slot request (addendum §5.2: same 3-per-request and 20-per-ticket limits, same per-link limit `case:attach:<link id>`). The site PUTs each file to its URL; confirming them is a separate step (Task 3, TASK-026), until which the rows stay pending and the daily sweep removes unconfirmed ones. In every other case `uploads` is `[]`: no `attachments`, the flag off, a repeat (200), or a failure making the slots. A slot failure never fails or undoes the case: the answer stays 201 and one line is logged, `intake: upload slots not created (<source>) [<code>]`, with a code only.
 
 **Limits:** 60 requests per minute per source (`intake:source:<source>`); 5 new cases per hour per `source + sender_ref` (the key holds a SHA-256 of `sender_ref`). A repeat is answered before the per-sender limit, so a retry always gets its ticket.
 

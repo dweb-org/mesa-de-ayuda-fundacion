@@ -29,6 +29,8 @@ export const IntakeCase = z.object({
   subject: z.string().min(1).max(150),
   message: z.string().min(1).max(5000),
   context: z.string().max(500).optional(),
+  // Images the sender will upload to the new case; the answer carries one upload slot each.
+  attachments: z.number().int().min(0).max(3).optional(),
 });
 export type IntakeCase = z.infer<typeof IntakeCase>;
 

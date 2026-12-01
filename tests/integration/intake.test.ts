@@ -20,6 +20,7 @@ async function runAfter(): Promise<void> {
 
 import { POST as postCase } from "@/app/api/intake/v1/cases/route";
 import { POST as postErase } from "@/app/api/intake/v1/erase/route";
+import { findIntakeLink } from "@/server/case-access";
 import { sendMail } from "@/server/mail";
 import { signBody } from "@/server/signing";
 import { getSupabaseAdmin } from "@/server/supabase-admin";
@@ -91,6 +92,8 @@ const eraseEventIds: string[] = [];
 const eraseRequestIds: string[] = [];
 // Visitor refs are 64-character hex, so the MDL-run prefix cleanup misses them.
 const visitorRefs: string[] = [];
+// Tickets that got pending upload rows: deleting them queues their object paths.
+const slotTicketIds: string[] = [];
 
 afterAll(async () => {
   // Leave the local database as found: the pgTAP tests count rows and restart the sequence.
@@ -102,6 +105,9 @@ afterAll(async () => {
     await db.from("intake_requests").delete().in("request_id", [...eraseRequestIds, ...caseRequestIds]),
     await db.from("rate_limits").delete().neq("key", ""),
   ];
+  for (const id of slotTicketIds) {
+    results.push(await db.from("storage_deletions").delete().like("storage_path", `${id}/%`));
+  }
   for (const { error } of results) if (error) throw error;
 });
 
@@ -130,7 +136,8 @@ describe("POST /api/intake/v1/cases", () => {
     await runAfter();
     const text = await res.text();
     const body = JSON.parse(text);
-    expect(Object.keys(body)).toEqual(["number"]);
+    expect(Object.keys(body)).toEqual(["number", "uploads"]);
+    expect(body.uploads).toEqual([]);
     expect(body.number).toMatch(/^SOP-\d{6}$/);
     for (const value of [input.name, input.email, input.subject, input.message, ref]) {
       expect(text).not.toContain(value);
@@ -170,7 +177,7 @@ describe("POST /api/intake/v1/cases", () => {
   it("Review Focus 1: the same request_id again returns 200, the same number and sends no mail", async () => {
     const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(input)));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ number });
+    expect(await res.json()).toEqual({ number, uploads: [] });
     expect(pending).toHaveLength(0);
     await runAfter();
     expect(mail).not.toHaveBeenCalled();
@@ -294,7 +301,7 @@ describe("POST /api/intake/v1/cases", () => {
     const repeat = await postCase(signed("/api/intake/v1/cases", JSON.stringify(fifth)));
     expect(repeat.status).toBe(200);
     await runAfter();
-    expect(await repeat.json()).toEqual({ number: fifthNumber });
+    expect(await repeat.json()).toEqual({ number: fifthNumber, uploads: [] });
     expect(mail).not.toHaveBeenCalled();
 
     const sixth = await postCase(signed("/api/intake/v1/cases", JSON.stringify(aCase(edgeRef))));
@@ -312,6 +319,156 @@ describe("POST /api/intake/v1/cases", () => {
     expect(sixth.status).toBe(429);
     expect(await sixth.json()).toEqual({ error: "rate_limited" });
     expect(await ticketsOf(busyRef)).toHaveLength(5);
+  });
+});
+
+describe("POST /api/intake/v1/cases: upload slots", () => {
+  async function ticketWithLink(senderRef: string) {
+    const [ticket] = await ticketsOf(senderRef);
+    const { data: links, error } = await db.from("case_links").select("id").eq("ticket_id", ticket.id);
+    if (error) throw error;
+    return { ticketId: ticket.id as string, linkIds: (links ?? []).map((l) => l.id as string) };
+  }
+
+  async function attachmentRows(ticketId: string) {
+    const { data, error } = await db.from("attachments").select("id, link_id, status").eq("ticket_id", ticketId);
+    if (error) throw error;
+    return data ?? [];
+  }
+
+  beforeEach(() => {
+    vi.stubEnv("ATTACHMENTS_ENABLED", "true");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("a new case with attachments: 2 answers two upload slots on its intake link", async () => {
+    const slotRef = `MDL-${run}-SLOTS`;
+    const withImages = aCase(slotRef, { attachments: 2 });
+    const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(withImages)));
+    expect(res.status).toBe(201);
+    await runAfter();
+    const body = await res.json();
+    expect(Object.keys(body)).toEqual(["number", "uploads"]);
+    expect(body.uploads).toHaveLength(2);
+    for (const upload of body.uploads) {
+      expect(Object.keys(upload)).toEqual(["id", "uploadUrl"]);
+      expect(typeof upload.uploadUrl).toBe("string");
+    }
+
+    const { ticketId, linkIds } = await ticketWithLink(slotRef);
+    slotTicketIds.push(ticketId);
+    expect(linkIds).toHaveLength(1);
+    const rows = await attachmentRows(ticketId);
+    expect(rows).toHaveLength(2);
+    for (const r of rows) expect(r).toMatchObject({ link_id: linkIds[0], status: "pending" });
+    expect(rows.map((r) => r.id).sort()).toEqual(body.uploads.map((u: { id: string }) => u.id).sort());
+  });
+
+  it("findIntakeLink: the oldest non-revoked link of that number and source only", async () => {
+    const linkRef = `MDL-${run}-LINK`;
+    const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(aCase(linkRef))));
+    expect(res.status).toBe(201);
+    const { number } = await res.json();
+    const { ticketId, linkIds } = await ticketWithLink(linkRef);
+    slotTicketIds.push(ticketId);
+
+    expect((await findIntakeLink("reclutamiento", number))?.linkId).toBe(linkIds[0]);
+    expect(await findIntakeLink("voluntariado", number)).toBeNull();
+    expect(await findIntakeLink("reclutamiento", "SOP-999999")).toBeNull();
+
+    // A newer link does not replace the intake link; once that one is revoked, the next oldest is used.
+    const later = new Date(Date.now() + 60_000).toISOString();
+    const { data: newer, error } = await db
+      .from("case_links")
+      .insert({ ticket_id: ticketId, token_hash: hashToken(randomBytes(32).toString("base64url")), created_at: later })
+      .select("id")
+      .single();
+    if (error) throw error;
+    expect((await findIntakeLink("reclutamiento", number))?.linkId).toBe(linkIds[0]);
+    await db.from("case_links").update({ revoked_at: new Date().toISOString() }).eq("id", linkIds[0]);
+    expect((await findIntakeLink("reclutamiento", number))?.linkId).toBe(newer.id);
+    await db.from("case_links").update({ revoked_at: new Date().toISOString() }).eq("id", newer.id);
+    expect(await findIntakeLink("reclutamiento", number)).toBeNull();
+  });
+
+  it("a repeat of the same request_id answers uploads: [] and creates no row", async () => {
+    const repeatRef = `MDL-${run}-SLOTREP`;
+    const first = aCase(repeatRef);
+    const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(first)));
+    expect(res.status).toBe(201);
+    const { number } = await res.json();
+    const { ticketId } = await ticketWithLink(repeatRef);
+    slotTicketIds.push(ticketId);
+
+    // The retry asks for images; it is answered from the stored result and creates nothing.
+    const again = await postCase(signed("/api/intake/v1/cases", JSON.stringify({ ...first, attachments: 3 })));
+    expect(again.status).toBe(200);
+    expect(await again.json()).toEqual({ number, uploads: [] });
+    expect(await attachmentRows(ticketId)).toHaveLength(0);
+  });
+
+  it("attachments with the flag off creates the case and answers uploads: []", async () => {
+    vi.stubEnv("ATTACHMENTS_ENABLED", "false");
+    const offRef = `MDL-${run}-SLOTOFF`;
+    const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(aCase(offRef, { attachments: 2 }))));
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.uploads).toEqual([]);
+    const { ticketId } = await ticketWithLink(offRef);
+    slotTicketIds.push(ticketId);
+    expect(await attachmentRows(ticketId)).toHaveLength(0);
+  });
+
+  it("a case without attachments answers uploads: []", async () => {
+    const noneRef = `MDL-${run}-SLOTNONE`;
+    const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(aCase(noneRef))));
+    expect(res.status).toBe(201);
+    expect((await res.json()).uploads).toEqual([]);
+    const { ticketId } = await ticketWithLink(noneRef);
+    slotTicketIds.push(ticketId);
+    expect(await attachmentRows(ticketId)).toHaveLength(0);
+  });
+
+  it("attachments over 3 is refused with 422 and creates nothing", async () => {
+    const failRef = `MDL-${run}-SLOTFAIL`;
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(aCase(failRef, { attachments: 4 }))));
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ error: "invalid", fields: ["attachments"] });
+    expect(await ticketsOf(failRef)).toHaveLength(0);
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it("a slot creation failure never fails the case: 201, uploads: [] and a log line with codes only", async () => {
+    const failRef = `MDL-${run}-SLOTRPC`;
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const realRpc = db.rpc.bind(db);
+    const rpc = vi.spyOn(db, "rpc").mockImplementation(((fn: string, args?: Record<string, unknown>) =>
+      fn === "attachments_create_slots"
+        ? Promise.resolve({ data: null, error: { code: "XX000", message: "boom" } })
+        : realRpc(fn, args)) as typeof db.rpc);
+    try {
+      const failing = aCase(failRef, { attachments: 3 });
+      const res = await postCase(signed("/api/intake/v1/cases", JSON.stringify(failing)));
+      expect(res.status).toBe(201);
+      const body = await res.json();
+      expect(body.uploads).toEqual([]);
+      const [ticket] = await ticketsOf(failRef);
+      expect(ticket.number).toBe(body.number);
+      slotTicketIds.push(ticket.id as string);
+      const lines = logged.mock.calls.map((args) => args.map(String).join(" "));
+      expect(lines).toContain("intake: upload slots not created (reclutamiento) [attachments_create_slots:XX000]");
+      for (const line of lines) {
+        for (const value of [failing.name, failing.email, failing.message, failing.subject, failRef, "boom"]) {
+          expect(line).not.toContain(value);
+        }
+      }
+    } finally {
+      rpc.mockRestore();
+    }
   });
 });
 
@@ -398,7 +555,7 @@ describe("POST /api/intake/v1/erase", () => {
     const created = await postCase(signed("/api/intake/v1/cases", JSON.stringify(visitorCase)));
     expect(created.status).toBe(201);
     await runAfter();
-    expect(Object.keys(await created.json())).toEqual(["number"]);
+    expect(Object.keys(await created.json())).toEqual(["number", "uploads"]);
 
     const erase = { request_id: randomUUID(), sender_kind: "visitor", sender_ref: visitorRef };
     eraseRequestIds.push(erase.request_id);
