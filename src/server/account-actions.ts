@@ -9,9 +9,9 @@ import "server-only";
 //     does not use it). verifyOtp on the cookie session (aal1), then the
 //     code-step proof (R24) and the next step: the password for an invited
 //     person, the two-factor code for a member with a factor.
-//   - setPassword: who may is decided by passwordAccess() (R27): an invited
-//     person right after their link, or a member at aal2 right after the
-//     code. Then the person's other sessions are signed out (scope "others").
+//   - setPassword: who may is decided by passwordAccess() (R27, R32): an
+//     invited person right after their link, or a member at aal2 right after
+//     a recovery link's code step (the one-use password-reset marker). Then the person's other sessions are signed out (scope "others").
 //   - requestPasswordReset: Turnstile, the limits, and always the same
 //     message; the lookup and the email run after the response.
 // No token, email, code or password is logged or put in a URL.
@@ -20,10 +20,10 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
-import { passwordAccess, RESET_LIMITS, resetLimitKeys, sendResetIfMember } from "./account-links";
+import { linkIssuedAfterCutoff, passwordAccess, RESET_LIMITS, resetLimitKeys, sendResetIfMember } from "./account-links";
 import { safeErrorCode } from "./log-codes";
 import { clientIp } from "./login-limit";
-import { endSession, setCodeStepProof, signInStep } from "./mfa-limit";
+import { clearResetMarker, endSession, setCodeStepProof, signInStep } from "./mfa-limit";
 import { getSupabaseSession } from "./supabase-server";
 import { hitRateLimit } from "./tickets";
 import { verifyTurnstile } from "./turnstile";
@@ -58,7 +58,16 @@ export async function redeemAccountLink(_prev: LinkState, form: FormData): Promi
   // invite to a confirmed user is a recovery link and still needs a password
   // first (spec §5.3).
   const step = await signInStep(session);
-  if (!step) {
+  // Refused, and signed out: not an active member or no step open; a link
+  // issued before a factor reset or removal (R30: sessions_valid_after), so
+  // email access alone never reaches a new setup window; an invite-type link
+  // for a member who already has a factor (only a recovery link leads to the
+  // code step, which the password-reset marker relies on, R32).
+  if (
+    !step ||
+    !(await linkIssuedAfterCutoff(step.userId, input.data.tipo)) ||
+    (step.step === "code" && input.data.tipo !== "recovery")
+  ) {
     await endSession(session);
     return { error: LINK_ERROR };
   }
@@ -91,6 +100,8 @@ export async function setPassword(_prev: PasswordState, form: FormData): Promise
     console.error(`account: password not set [${error.code ?? "unknown"}]`);
     return { error: PASSWORD_FAILED };
   }
+  // The reset marker opens one password change only (R32).
+  if (access === "recovery") await clearResetMarker();
   // Every other session of this person ends; this browser keeps its own.
   try {
     const { error: outError } = await session.auth.signOut({ scope: "others" });

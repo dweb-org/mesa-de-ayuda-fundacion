@@ -21,7 +21,7 @@ import { safeErrorCode } from "./log-codes";
 import { sendMail } from "./mail";
 import { withinBudget } from "./mail-budget";
 import { inviteEmail, passwordResetEmail } from "./mail-templates";
-import { LOGIN_PENDING_MAX_AGE_SECONDS, readCodeStepProof, signInStep } from "./mfa-limit";
+import { hasResetMarker, LOGIN_PENDING_MAX_AGE_SECONDS, readCodeStepProof, signInStep } from "./mfa-limit";
 import { staffCaller } from "./staff";
 import { getSupabaseAdmin } from "./supabase-admin";
 
@@ -41,18 +41,38 @@ export function accountLink(type: AccountLinkType, hashedToken: string): string 
 }
 
 /**
- * Generates a one-time link with the service role and emails it. `invite`
- * creates the Auth user (an email that already has an account throws
- * AccountLinkError "email_exists"); `recovery` needs an existing user. A new
- * link replaces the person's earlier link of the same kind. `mailed` is false
- * when the email could not be sent within the budget (the link is still
- * valid; the caller may resend). Throws AccountLinkError when no link was made.
+ * What an account email is for (ruling R31); it picks the wording, not the
+ * link type: "invite" (a new person, an `invite` link), "resend" (Reenviar
+ * invitación: `invite` while the user is unconfirmed, else `recovery`, spec
+ * §5.3; still reads as an invitation), "reset" (forgot password, `recovery`).
+ */
+export type AccountLinkPurpose = "invite" | "resend" | "reset";
+
+const PURPOSE_TYPES: Record<AccountLinkPurpose, readonly AccountLinkType[]> = {
+  invite: ["invite"],
+  resend: ["invite", "recovery"],
+  reset: ["recovery"],
+};
+
+/**
+ * Generates a one-time link of `type` with the service role and emails it
+ * with the wording of `purpose` (invitation for "invite" and "resend", reset
+ * for "reset"). `invite` creates the Auth user, or replaces the pending
+ * invite of a user who never confirmed (same user id); an email with a
+ * confirmed account throws AccountLinkError "email_exists". `recovery` needs
+ * an existing user. A new link replaces the person's earlier link of the
+ * same kind. `mailed` is false when the email could not be sent within the
+ * budget (the link is still valid; the caller may resend). Throws
+ * AccountLinkError when no link was made, or "failed" for a type the
+ * purpose does not allow (nothing generated).
  */
 export async function sendAccountLink(
   type: AccountLinkType,
   email: string,
   name: string,
+  purpose: AccountLinkPurpose,
 ): Promise<{ userId: string; mailed: boolean }> {
+  if (!PURPOSE_TYPES[purpose].includes(type)) throw new AccountLinkError("failed");
   const { data, error } = await getSupabaseAdmin().auth.admin.generateLink({ type, email });
   const token = data?.properties?.hashed_token;
   if (error || !data?.user || !token) {
@@ -63,11 +83,11 @@ export async function sendAccountLink(
   const link = accountLink(type, token);
   let mailed = false;
   try {
-    const mail = type === "invite" ? inviteEmail(name, link) : passwordResetEmail(link);
+    const mail = purpose === "reset" ? passwordResetEmail(link) : inviteEmail(name, link);
     await withinBudget(mailSendBudgetMs(), () => sendMail(email, mail.subject, mail.text, mail.html));
     mailed = true;
   } catch {
-    console.error(`account: ${type} mail not sent`);
+    console.error(`account: ${purpose} mail not sent`);
   }
   return { userId: data.user.id, mailed };
 }
@@ -131,27 +151,30 @@ export async function resetTarget(email: string): Promise<string | null> {
 export async function sendResetIfMember(email: string): Promise<void> {
   try {
     const to = await resetTarget(email);
-    if (to) await sendAccountLink("recovery", to, "");
+    if (to) await sendAccountLink("recovery", to, "", "reset");
   } catch (error) {
     console.error(`account: reset not sent [${safeErrorCode(error)}]`);
   }
 }
 
 /**
- * Who may set a password in this browser now (ruling R27):
- *   - "recovery": active staff at aal2 within the session limits (staffCaller),
- *     whose two-factor code was entered in the last 10 minutes (the reset
- *     link's code step, verifyCode with siguiente=contrasena);
+ * Who may set a password in this browser now (rulings R27, R32):
+ *   - "recovery": active staff at aal2 within the session limits (staffCaller)
+ *     holding the password-reset marker for them, which only verifyCode sets
+ *     after a recovery link's code step (≤ 10 minutes, consumed by
+ *     setPassword); the TOTP verification must also be under 10 minutes old;
  *   - "invite": an active member with no factor that counts, setup window
  *     open, holding the code-step proof of a redeemed email link (keys null);
  *   - "code": any other member at aal1 holding a code-step proof, who must
- *     take the two-factor step first; "stale": staff at aal2 whose code is
- *     older than that;
+ *     take the two-factor step first; "stale": staff at aal2 without a
+ *     valid marker (a normal sign-in) or with an older code;
  *   - null: anyone else (the caller signs the session out).
  * Fails closed.
  */
 export async function passwordAccess(session: SupabaseClient): Promise<"recovery" | "invite" | "code" | "stale" | null> {
-  if (await staffCaller(session)) {
+  const caller = await staffCaller(session);
+  if (caller) {
+    if (!(await hasResetMarker(caller.userId))) return "stale";
     const { data, error } = await session.auth.mfa.getAuthenticatorAssuranceLevel();
     if (error || data?.currentLevel !== "aal2") return "stale";
     const since = Math.floor(Date.now() / 1000) - LOGIN_PENDING_MAX_AGE_SECONDS;
@@ -166,4 +189,30 @@ export async function passwordAccess(session: SupabaseClient): Promise<"recovery
   if (!proof) return null;
   // Only an email link's proof (keys null) lets an invited person set a password at aal1.
   return step.step === "setup" && proof.keys === null ? "invite" : "code";
+}
+
+/**
+ * True when the link just redeemed for `userId` was issued at or after the
+ * member's sessions_valid_after (ruling R30): a link from before a factor
+ * reset or a removal must not open the new setup window. The issue time is
+ * the Auth user's invited_at (invite) or recovery_sent_at (recovery), read
+ * with the service role. Fails closed (false) on a missing time or an error.
+ */
+export async function linkIssuedAfterCutoff(userId: string, type: AccountLinkType): Promise<boolean> {
+  try {
+    const admin = getSupabaseAdmin();
+    const [{ data: userData, error: userError }, { data: row, error: rowError }] = await Promise.all([
+      admin.auth.admin.getUserById(userId),
+      admin.from("staff").select("sessions_valid_after").eq("user_id", userId).maybeSingle(),
+    ]);
+    if (userError || rowError || !userData.user || !row) return false;
+    const issued = Date.parse((type === "invite" ? userData.user.invited_at : userData.user.recovery_sent_at) ?? "");
+    if (!Number.isFinite(issued)) return false;
+    const cutoff = row.sessions_valid_after as string | null;
+    if (cutoff === null) return true;
+    const cutoffMs = Date.parse(cutoff);
+    return Number.isFinite(cutoffMs) && issued >= cutoffMs;
+  } catch {
+    return false;
+  }
 }

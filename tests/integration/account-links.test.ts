@@ -62,7 +62,7 @@ import { redeemAccountLink, requestPasswordReset, setPassword } from "@/server/a
 import { signIn } from "@/server/auth-actions";
 import { accountLink, RESET_LIMITS, resetLimitKeys, sendAccountLink } from "@/server/account-links";
 import { startFactorSetup, verifyCode } from "@/server/mfa-actions";
-import { LOGIN_PENDING_COOKIE } from "@/server/mfa-limit";
+import { LOGIN_PENDING_COOKIE, RESET_MARKER_COOKIE } from "@/server/mfa-limit";
 import { getSupabaseAdmin } from "@/server/supabase-admin";
 import { hitRateLimit } from "@/server/tickets";
 
@@ -118,7 +118,7 @@ const forgot = (email: string) =>
 /** An invited person: the Auth user from an invite link, and an active staff row with an open window. */
 async function invited(label: string): Promise<{ email: string; userId: string; link: { t: string; tipo: string } }> {
   const email = `${label}.${run}@example.org`;
-  const { userId, mailed } = await sendAccountLink("invite", email, `Prueba ${label}`);
+  const { userId, mailed } = await sendAccountLink("invite", email, `Prueba ${label}`, "invite");
   userIds.push(userId);
   expect(mailed).toBe(true);
   const { error } = await db.from("staff").insert({
@@ -200,13 +200,13 @@ describe("invite link", SLOW, () => {
     const { data, error } = await db.auth.admin.createUser({ email, password: randomBytes(18).toString("base64url"), email_confirm: true });
     if (error) throw error;
     userIds.push(data.user.id);
-    await expect(sendAccountLink("invite", email, "Otra")).rejects.toMatchObject({ reason: "email_exists" });
+    await expect(sendAccountLink("invite", email, "Otra", "invite")).rejects.toMatchObject({ reason: "email_exists" });
     expect(ctx.mails).toHaveLength(0);
   });
 
   it("a second invite to a person who has not used the first replaces it (same user, old link dead)", async () => {
     const person = await invited("inv-again");
-    const again = await sendAccountLink("invite", person.email, "Prueba");
+    const again = await sendAccountLink("invite", person.email, "Prueba", "resend");
     expect(again.userId).toBe(person.userId);
     const second = lastLink();
     expect(second.t).not.toBe(person.link.t);
@@ -280,7 +280,7 @@ describe("invite link", SLOW, () => {
 
   it("a non-member who redeems a link is signed out with the same message", async () => {
     const email = `inv-nonmember.${run}@example.org`;
-    const { userId } = await sendAccountLink("invite", email, "Prueba");
+    const { userId } = await sendAccountLink("invite", email, "Prueba", "invite");
     userIds.push(userId);
     expect(await redeem(lastLink())).toEqual({ error: LINK_ERROR });
     expect((await (ctx.current as SupabaseClient).auth.getSession()).data.session).toBeNull();
@@ -411,6 +411,9 @@ describe("password reset link", SLOW, () => {
     const code = form({ code: freshCode(member.factorSecret), siguiente: "contrasena" });
     expect(await act(() => verifyCode({ error: null }, code))).toBe("redirect:/cuenta/contrasena");
     expect(await newPassword(password)).toBe("redirect:/inbox");
+    // The reset marker opens one change only (R32).
+    expect(ctx.cookies.has(RESET_MARKER_COOKIE)).toBe(false);
+    expect(await newPassword(randomBytes(15).toString("base64url"))).toEqual({ error: PASSWORD_REFUSED });
 
     const old = await newClient().auth.signInWithPassword({ email: member.email, password: member.password });
     expect(old.error).not.toBeNull();
@@ -436,5 +439,78 @@ describe("password reset link", SLOW, () => {
     ctx.current = null;
     ctx.cookies.clear();
     expect(await redeem(link)).toEqual({ error: LINK_ERROR });
+  });
+});
+
+describe("fix round 1 (R30, R31, R32)", SLOW, () => {
+  it("R30: a reset link issued before a factor reset is refused; no proof, no password change", async () => {
+    const member = await staffSession(db, { label: "r30", role: "lector", run });
+    sessions.push(member);
+    await forgot(member.email);
+    await settle();
+    const link = lastLink();
+    // The admin's "Restablecer segundo factor", as Task 7 will do it.
+    const { data: factors, error: listError } = await db.auth.admin.mfa.listFactors({ userId: member.userId });
+    if (listError) throw listError;
+    for (const f of factors.factors) {
+      const { error } = await db.auth.admin.mfa.deleteFactor({ userId: member.userId, id: f.id });
+      if (error) throw error;
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    const { error } = await db
+      .from("staff")
+      .update({
+        mfa_setup_until: new Date(Date.now() + 72 * 3600 * 1000).toISOString(),
+        sessions_valid_after: new Date().toISOString(),
+      })
+      .eq("user_id", member.userId);
+    if (error) throw error;
+
+    ctx.current = null;
+    expect(await redeem(link)).toEqual({ error: LINK_ERROR });
+    expect(ctx.cookies.has(LOGIN_PENDING_COOKIE)).toBe(false);
+    expect((await (ctx.current as SupabaseClient).auth.getSession()).data.session).toBeNull();
+    expect(await newPassword("d".repeat(20))).toEqual({ error: PASSWORD_REFUSED });
+    expect((await startFactorSetup()).ok).toBe(false);
+    // The old password still works (nothing was changed).
+    expect((await newClient().auth.signInWithPassword({ email: member.email, password: member.password })).error).toBeNull();
+  });
+
+  it("R31: a resend to a confirmed user is a recovery link with the invitation wording, and asks for the password first", async () => {
+    const email = `r31.${run}@example.org`;
+    const { data, error } = await db.auth.admin.createUser({ email, password: randomBytes(18).toString("base64url"), email_confirm: true });
+    if (error) throw error;
+    userIds.push(data.user.id);
+    const { error: staffError } = await db.from("staff").insert({
+      user_id: data.user.id,
+      role: "lector",
+      display_name: "Prueba r31",
+      mfa_setup_until: new Date(Date.now() + 72 * 3600 * 1000).toISOString(),
+    });
+    if (staffError) throw staffError;
+    const sent = await sendAccountLink("recovery", email, "Ana", "resend");
+    expect(sent).toEqual({ userId: data.user.id, mailed: true });
+    expect(ctx.mails[0].subject).toBe("Te invitaron a la mesa de ayuda de la Fundación");
+    expect(ctx.mails[0].text).toContain("Hola, Ana:");
+    expect(lastLink().tipo).toBe("recovery");
+    expect(await redeem(lastLink())).toBe("redirect:/cuenta/contrasena");
+    // A purpose that does not allow the type generates nothing.
+    await expect(sendAccountLink("invite", email, "Ana", "reset")).rejects.toMatchObject({ reason: "failed" });
+    await expect(sendAccountLink("recovery", email, "Ana", "invite")).rejects.toMatchObject({ reason: "failed" });
+    expect(ctx.mails).toHaveLength(1);
+  });
+
+  it("R32: a normal password and code sign-in cannot set a password, even with siguiente=contrasena", async () => {
+    const member = await staffSession(db, { label: "r32", role: "admin", run });
+    sessions.push(member);
+    const login = form({ email: member.email, password: member.password, "cf-turnstile-response": "token-de-prueba" });
+    expect(await act(() => signIn({ error: null, email: "" }, login))).toBe("redirect:/cuenta/segundo-factor");
+    const code = form({ code: freshCode(member.factorSecret), siguiente: "contrasena" });
+    expect(await act(() => verifyCode({ error: null }, code))).toBe("redirect:/inbox");
+    expect(ctx.cookies.has(RESET_MARKER_COOKIE)).toBe(false);
+    expect(await newPassword(randomBytes(15).toString("base64url"))).toEqual({ error: PASSWORD_REFUSED });
+    // The session stays (a valid staff session), and the old password still works.
+    expect((await (ctx.current as SupabaseClient).auth.getSession()).data.session).not.toBeNull();
+    expect((await newClient().auth.signInWithPassword({ email: member.email, password: member.password })).error).toBeNull();
   });
 });

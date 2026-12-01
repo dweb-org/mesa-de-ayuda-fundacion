@@ -215,3 +215,62 @@ export async function endSession(session: SupabaseClient): Promise<void> {
     console.error(`login: sign-out failed [${safeErrorCode(error)}]`);
   }
 }
+
+/**
+ * The password-reset marker (ruling R32, TASK-021): proof that this browser
+ * reached aal2 through a redeemed recovery link's code step (verifyCode with
+ * siguiente=contrasena and a link proof), so setPassword's recovery path is
+ * open for 10 minutes and once. A normal password+code sign-in never sets
+ * it. httpOnly cookie, path /cuenta, holding the user id and an expiry,
+ * signed with HMAC-SHA256 under LOGIN_LIMIT_SECRET with its own domain
+ * (`password-reset:`), never an email.
+ */
+export const RESET_MARKER_COOKIE = "password_reset";
+
+const ResetMarker = z.object({ u: z.uuid(), x: z.number().int() });
+
+/** The marker's cookie value for `userId`. Throws without LOGIN_LIMIT_SECRET. */
+export function signResetMarker(userId: string, nowMs: number = Date.now()): string {
+  const payload = Buffer.from(
+    JSON.stringify({ u: userId, x: Math.floor(nowMs / 1000) + LOGIN_PENDING_MAX_AGE_SECONDS }),
+  ).toString("base64url");
+  return `${payload}.${hmac(loginLimitSecret(), `password-reset:${payload}`)}`;
+}
+
+/** True when `value` is a valid, unexpired marker for `userId`. Never throws. */
+export function readResetMarker(value: string | undefined, userId: string, nowMs: number = Date.now()): boolean {
+  if (!value) return false;
+  const parts = value.split(".");
+  if (parts.length !== 2 || !/^[0-9a-f]{64}$/.test(parts[1])) return false;
+  try {
+    const expected = Buffer.from(hmac(loginLimitSecret(), `password-reset:${parts[0]}`), "hex");
+    if (!timingSafeEqual(expected, Buffer.from(parts[1], "hex"))) return false;
+    const parsed = ResetMarker.safeParse(JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8")));
+    return parsed.success && parsed.data.u === userId && parsed.data.x * 1000 >= nowMs;
+  } catch {
+    return false;
+  }
+}
+
+/** Sets the marker for `userId`. Throws where cookies cannot be set or without the secret. */
+export async function setResetMarker(userId: string): Promise<void> {
+  (await cookies()).set(RESET_MARKER_COOKIE, signResetMarker(userId), { ...LOGIN_PENDING_COOKIE_ATTRIBUTES });
+}
+
+/** True when this browser holds a valid marker for `userId`. Never throws. */
+export async function hasResetMarker(userId: string): Promise<boolean> {
+  try {
+    return readResetMarker((await cookies()).get(RESET_MARKER_COOKIE)?.value, userId);
+  } catch {
+    return false;
+  }
+}
+
+/** Removes the marker; a no-op where cookies cannot be set. */
+export async function clearResetMarker(): Promise<void> {
+  try {
+    (await cookies()).set(RESET_MARKER_COOKIE, "", { ...LOGIN_PENDING_COOKIE_ATTRIBUTES, maxAge: 0 });
+  } catch {
+    // Server Components cannot set cookies; it expires on its own.
+  }
+}

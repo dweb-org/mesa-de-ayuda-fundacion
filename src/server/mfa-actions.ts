@@ -24,6 +24,7 @@ import {
   mfaKey,
   readCodeStepProof,
   reserveCodeUse,
+  setResetMarker,
 } from "./mfa-limit";
 import { nowSeconds, SESSION_COOKIE, SESSION_COOKIE_ATTRIBUTES, signSessionLimit } from "./session-limit";
 import { staffMember } from "./staff";
@@ -95,8 +96,10 @@ export async function confirmFactor(_prev: FactorState, form: FormData): Promise
 
 /**
  * Checks the code of the caller's authenticator (field `code`). With
- * `siguiente=contrasena` it continues to /cuenta/contrasena (the password
- * reset, account-actions.ts); any other value is ignored.
+ * `siguiente=contrasena`, and only when the code step was reached through a
+ * redeemed recovery link (a link proof, keys null), it sets the password
+ * reset marker (R32) and continues to /cuenta/contrasena (account-actions.ts);
+ * otherwise, and for any other value, /inbox.
  */
 export async function verifyCode(_prev: FactorState, form: FormData): Promise<FactorState> {
   const session = await getSupabaseSession();
@@ -111,8 +114,13 @@ export async function verifyCode(_prev: FactorState, form: FormData): Promise<Fa
     .filter((f) => f.status === "verified" && f.factor_type === "totp")
     .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   if (step.step !== "code" || !code.success || !factor) return refused;
+  // Read before onAal2 consumes it: a proof without login keys comes from a
+  // redeemed email link (redeemAccountLink sends only recovery links to the
+  // code step), so only then does the code open the password reset (R32).
+  const fromLink = (await readCodeStepProof(step.userId))?.keys === null;
   if (!(await tryCode(session, step.userId, factor.id, code.data))) return refused;
-  return finish(session, step.userId, form.get("siguiente") === "contrasena" ? "/cuenta/contrasena" : "/inbox");
+  const reset = fromLink && form.get("siguiente") === "contrasena";
+  return finish(session, step.userId, reset ? "/cuenta/contrasena" : "/inbox", reset);
 }
 
 /**
@@ -151,13 +159,26 @@ async function tryCode(session: SupabaseClient, userId: string, factorId: string
  * out with the same message. Then onAal2 and the redirect. staffMember, not
  * staffCaller: the session-limit cookie is set only by onAal2.
  */
-async function finish(session: SupabaseClient, userId: string, to: "/inbox" | "/cuenta/contrasena"): Promise<FactorState> {
+async function finish(
+  session: SupabaseClient,
+  userId: string,
+  to: "/inbox" | "/cuenta/contrasena",
+  resetMarker = false,
+): Promise<FactorState> {
   const caller = await staffMember(session);
   if (!caller || caller.userId !== userId) {
     await endSession(session);
     return refused;
   }
   await onAal2(userId);
+  if (resetMarker) {
+    try {
+      await setResetMarker(userId);
+    } catch (error) {
+      // Without it setPassword refuses; the person asks for a new link.
+      console.error(`mfa: reset marker not set [${safeErrorCode(error)}]`);
+    }
+  }
   redirect(to);
 }
 
