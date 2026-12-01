@@ -17,7 +17,7 @@ This contract is the source of truth for every operation the help desk exposes. 
 
 Called only by the servers of the two sites, never by a browser.
 
-### 2.1 Signing (both endpoints)
+### 2.1 Signing (every endpoint)
 
 | Header | Value |
 |---|---|
@@ -48,30 +48,33 @@ Creates a ticket from a case the site has already checked (spec §5.7).
 | Field | Type and bounds |
 |---|---|
 | `request_id` | UUID, unique per source; the idempotency key |
-| `sender_kind` | `candidate`, `volunteer` or `manager` |
-| `sender_ref` | string, 1–64: candidate code `MDL-…`, volunteer ID or team user ID |
+| `sender_kind` | `candidate`, `volunteer`, `manager` or `visitor` (`visitor` added 2026-12-01: additive, v1) |
+| `sender_ref` | string, 1–64: candidate code `MDL-…`, volunteer ID or team user ID; visitor: the site's SHA-256 (lowercase hex) of the sender's normalized email |
 | `name` | string, 1–120 |
 | `email` | valid address, ≤ 254 |
-| `category` | `postulacion`, `cuenta`, `documentos`, `eventos_horas` or `otro` |
+| `category` | `postulacion`, `cuenta`, `documentos`, `eventos_horas`, `otro`, `sitio`, `acceso` or `sugerencia` (`sitio`, `acceso`, `sugerencia` added 2026-12-01: additive, v1) |
 | `subject` | string, 1–150 |
 | `message` | string, 1–5000 |
 | `context` | optional string, ≤ 500 (page, vacancy title) |
+| `attachments` | optional integer, 0–3: images the sender will upload to the new case (added 2026-12-01: additive, v1) |
 
 Text is stored exactly as sent (no trimming or escaping) and always rendered as text. Unknown fields are ignored.
 
-**Processing order:** signature → per-source limit → repeat lookup by `(source, request_id)` → per-sender limit → validation → one transaction (ticket, first message, case link, audit event, idempotency row). The response is sent once that transaction commits. The emails (the sender's case link and the owner's notice) are sent **after** the response, with Next.js `after()`.
+**Processing order:** signature → per-source limit → repeat lookup by `(source, request_id)` → per-sender limit → validation → one transaction (ticket, first message, case link, audit event, idempotency row) → upload slots (when asked, see **Upload slots** below). The response is sent once that transaction commits and the slots step has finished. The emails (the sender's case link and the owner's notice) are sent **after** the response, with Next.js `after()`.
 
 **Responses**
 
 | Status | Body | When |
 |---|---|---|
-| 201 | `{ "number": "SOP-000123" }` | A new ticket was created |
-| 200 | `{ "number": "SOP-000123" }` | A repeat of a `request_id` already used by a case from this source: the stored result, whatever the body says. **Bodies are not compared**; a repeat never creates a ticket or sends an email |
+| 201 | `{ "number": "SOP-000123", "uploads": [{ "id": "<uuid>", "uploadUrl": "<signed URL>" }] }` | A new ticket was created; `uploads` as below |
+| 200 | `{ "number": "SOP-000123", "uploads": [] }` | A repeat of a `request_id` already used by a case from this source: the stored result, whatever the body says. **Bodies are not compared**; a repeat never creates a ticket or sends an email |
 | 401 | `{ "error": "unknown_source" \| "stale" \| "bad_signature" }` | §2.1 |
 | 410 | `{ "error": "erased" }` | A repeat of a case whose ticket has since been erased (§2.3 or by staff). Nothing is created: erasure is not undone by a retry |
 | 422 | `{ "error": "invalid", "fields": [...] }` | Field names that failed validation, for example `["message"]`; `[]` when the body is not JSON; `["request_id"]` when this `request_id` was already used by an **erase** request from this source |
 | 429 | `{ "error": "rate_limited" }` | Over a limit below |
 | 500 | `{ "error": "internal" }` | Anything else; the site shows "not sent, try again" and keeps the text (spec §5.7) |
+
+**Upload slots** (`uploads`, added 2026-12-01: additive, v1). A new case with `attachments` > 0 while `ATTACHMENTS_ENABLED` is on gets one slot per image on the ticket's oldest non-revoked link: a pending `attachments` row and a signed upload URL into the quarantine bucket, exactly as the case page's slot request (addendum §5.2: same 3-per-request and 20-per-ticket limits, same per-link limit `case:attach:<link id>`). The site PUTs each file to its URL; confirming them is a separate step (§2.4), until which the rows stay pending and the daily sweep removes unconfirmed ones. In every other case `uploads` is `[]`: no `attachments`, the flag off, a repeat (200), or a failure making the slots. A slot failure never fails or undoes the case: the answer stays 201 and one line is logged, `intake: upload slots not created (<source>) [<code>]`, with a code only.
 
 **Limits:** 60 requests per minute per source (`intake:source:<source>`); 5 new cases per hour per `source + sender_ref` (the key holds a SHA-256 of `sender_ref`). A repeat is answered before the per-sender limit, so a retry always gets its ticket.
 
@@ -91,7 +94,7 @@ Text is stored exactly as sent (no trimming or escaping) and always rendered as 
 
 **Forgot password, second check** (ruling R33): `sendResetIfMember` checks `resetTarget()` again after the link is generated and before it is mailed; a member removed or reset in between gets no email.
 
-**Expected latency:** the response waits for the signature check and up to five database calls (two rate-limit hits, the repeat lookup in one or two reads, and the creating transaction), not for SMTP. In the local integration suite (Docker Supabase, 2026-11-18) five created cases took about 240 ms in all (about 50 ms each, assertions included) and a repeat about 30 ms. Production latency (Vercel `gru1` to Supabase `sa-east-1`) is not measured yet; the sites' 6 s timeout with one retry (spec §5.7) leaves a wide margin. Retrying after a timeout is safe: the repeat answers 200 with the same number.
+**Expected latency:** the response waits for the signature check and up to five database calls (two rate-limit hits, the repeat lookup in one or two reads, and the creating transaction), not for SMTP. In the local integration suite (Docker Supabase, 2026-11-18) five created cases took about 240 ms in all (about 50 ms each, assertions included) and a repeat about 30 ms. Production latency (Vercel `gru1` to Supabase `sa-east-1`) is not measured yet; the sites' 6 s timeout with one retry (spec §5.7) leaves a wide margin. Retrying after a timeout is safe: the repeat answers 200 with the same number. With `attachments` > 0 (and the flag on) the 201 also waits for the slots step: the link lookup, one rate-limit hit (`case:attach:<link id>`), the slots RPC and up to 3 signed upload URLs from Storage. The sites' 6 s timeout with one retry still applies; a retry is a repeat, so it answers 200 with `uploads: []` (the slots of a timed-out first try cannot be recovered, and the case goes on without its images).
 
 **Body size:** the platform's request limit applies (Vercel: 4.5 MB); the app does not cap the body before the signature check (deferred minor in the ledger).
 
@@ -104,7 +107,7 @@ Deletes every ticket of one sender from the calling source, with its messages, l
 | Field | Type and bounds |
 |---|---|
 | `request_id` | UUID, unique per source; the idempotency key |
-| `sender_kind` | the **same** `sender_kind` the site used at intake for this person |
+| `sender_kind` | the **same** `sender_kind` the site used at intake for this person: `candidate`, `volunteer`, `manager` or `visitor` (`visitor` added 2026-12-01: additive, v1) |
 | `sender_ref` | string, 1–64, the same `sender_ref` used at intake |
 
 Tickets are matched on `source + sender_kind + sender_ref`. A request with a different `sender_kind` than the one used at intake matches nothing and answers 200 `{ "deleted": 0 }`.
@@ -126,6 +129,35 @@ Tickets are matched on `source + sender_kind + sender_ref`. A request with a dif
 **Attachment files (addendum §5.4):** deleting a ticket's `attachments` rows queues each row's clean path and quarantine path in `storage_deletions`, in the same transaction (trigger `attachments_queue_files`). When `deleted > 0`, the route deletes the queued files after the response, with `after()` (`drainStorageDeletions`); the response does not wait for Storage and does not change if Storage fails. What fails stays queued and the daily cron (§4) deletes it, so the files are gone within a day. A failure is logged as `erase: storage cleanup deferred (<source>) [<code>]`.
 
 **Expected latency:** one transaction; tens of milliseconds locally, plus the cascade for senders with many tickets.
+
+### 2.4 `POST /api/intake/v1/attachments/confirm`
+
+Checks the images a site uploaded with a new case (§2.2 `uploads`) and attaches the ready ones to the case's first message (added 2026-12-01: additive, v1). Signed as §2.1. Behind `ATTACHMENTS_ENABLED`.
+
+**Request body**
+
+| Field | Type and bounds |
+|---|---|
+| `number` | the case number from the §2.2 response, for example `SOP-000123` |
+| `ids` | 1–3 distinct UUIDs, from that response's `uploads` |
+
+**Processing order:** signature → per-source limit → the flag (404) → `ids` (422) → the case: a ticket with this number **from the calling source**, and its oldest non-revoked link (404 otherwise; another source's number is not found) → per-link limit (10 per hour, key `case:confirm:<link id>`, shared with §3.4) → the checks of §3.4, per id, one after another → the ids that end `ready` are attached to the case's first non-internal message (`attach_to_first_message`, one statement; a row already attached is left as it is), and the event `attachment_added` `{ count, ids }` (actor: the source) is written when any was attached. A message holds at most 3 images, as a reply (§3.2): the first message is locked, and when the images already on it plus these would be more than 3, none is attached (all are `rejected`, and stay unattached); on a **closed** ticket nothing is attached either.
+
+**Per id:** checked as §3.4, on that link. The lists are then read from the rows after the attach: an id is in `ready` exactly when it is a `ready` image of this link attached to the first message, including one attached by an earlier confirm, so a retry after a timeout gets the same answer and attaches nothing twice. Every other id is in `rejected`: refused files, ids not of this link, and an image attached to any other message (for example one the sender attached to a reply on the case page, which shares the link, between the check and the attach).
+
+**Responses**
+
+| Status | Body | When |
+|---|---|---|
+| 200 | `{ "ready": ["<uuid>"], "rejected": ["<uuid>"] }` | Every id is in one of the two lists, in request order. `ready` images are attached to the first message |
+| 401 | as §2.1 | |
+| 404 | `{ "error": "not_found" }` | `ATTACHMENTS_ENABLED` off; or no case with this number from this source, or it has no active link |
+| 422 | `{ "error": "invalid", "fields": ["ids"] }` | Not an array of 1–3 distinct UUIDs. `number` is never a 422: one that is not `SOP-` and six digits is 404 without a database lookup |
+| 429 | `{ "error": "rate_limited" }` | Over 60 requests per minute per source (`confirm:source:<source>`), or over 10 confirm calls per hour per link |
+| 500 | `{ "error": "internal" }` | A database or Storage failure; one line is logged, `intake: confirm failed (<source>) [<code>]`, with a code only |
+
+- **Retry:** safe. A repeat answers the same lists and changes nothing.
+- **Expected latency:** as §3.4 (the route's `maxDuration` is 60 s); a site should allow more than its 6 s case timeout for this call.
 
 ## 3. Case routes (the sender's case page)
 

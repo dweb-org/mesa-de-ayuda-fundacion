@@ -3,8 +3,17 @@ import "server-only";
 // escaping): it is stored as given and always rendered as text.
 import { z } from "zod";
 
-export const SENDER_KINDS = ["candidate", "volunteer", "manager"] as const;
-export const CATEGORIES = ["postulacion", "cuenta", "documentos", "eventos_horas", "otro"] as const;
+export const SENDER_KINDS = ["candidate", "volunteer", "manager", "visitor"] as const;
+export const CATEGORIES = [
+  "postulacion",
+  "cuenta",
+  "documentos",
+  "eventos_horas",
+  "otro",
+  "sitio",
+  "acceso",
+  "sugerencia",
+] as const;
 
 const senderFields = {
   request_id: z.uuid(),
@@ -20,6 +29,8 @@ export const IntakeCase = z.object({
   subject: z.string().min(1).max(150),
   message: z.string().min(1).max(5000),
   context: z.string().max(500).optional(),
+  // Images the sender will upload to the new case; the answer carries one upload slot each.
+  attachments: z.number().int().min(0).max(3).optional(),
 });
 export type IntakeCase = z.infer<typeof IntakeCase>;
 

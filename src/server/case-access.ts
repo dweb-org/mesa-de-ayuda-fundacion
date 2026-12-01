@@ -94,6 +94,34 @@ export async function findActiveLink(number: unknown, token: unknown): Promise<A
   };
 }
 
+/**
+ * The ticket's oldest non-revoked link (the one made at intake), for a ticket
+ * with this number from this source, or null. No token: only the signed
+ * intake routes call it, with a number of their own source.
+ */
+export async function findIntakeLink(source: Source, number: string): Promise<ActiveLink | null> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("case_links")
+    .select("id, ticket_id, tickets!inner(number, source, status, subject, contact_name)")
+    .is("revoked_at", null)
+    .eq("tickets.number", number)
+    .eq("tickets.source", source)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(`case link lookup failed: ${error.code}`);
+  if (!data) return null;
+  const ticket = data.tickets as unknown as { status: TicketStatus; subject: string; contact_name: string };
+  return {
+    linkId: data.id as string,
+    ticketId: data.ticket_id as string,
+    status: ticket.status,
+    subject: ticket.subject,
+    contactName: ticket.contact_name,
+  };
+}
+
 /** The first word of the contact name; the page never shows more of it. */
 export function firstNameOf(contactName: string): string {
   return contactName.trim().split(/\s+/)[0] ?? "";
