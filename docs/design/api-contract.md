@@ -48,11 +48,11 @@ Creates a ticket from a case the site has already checked (spec §5.7).
 | Field | Type and bounds |
 |---|---|
 | `request_id` | UUID, unique per source; the idempotency key |
-| `sender_kind` | `candidate`, `volunteer` or `manager` |
+| `sender_kind` | `candidate`, `volunteer`, `manager` or `visitor` (`visitor` added 2026-12-01: additive, v1) |
 | `sender_ref` | string, 1–64: candidate code `MDL-…`, volunteer ID or team user ID |
 | `name` | string, 1–120 |
 | `email` | valid address, ≤ 254 |
-| `category` | `postulacion`, `cuenta`, `documentos`, `eventos_horas` or `otro` |
+| `category` | `postulacion`, `cuenta`, `documentos`, `eventos_horas`, `otro`, `sitio`, `acceso` or `sugerencia` (`sitio`, `acceso`, `sugerencia` added 2026-12-01: additive, v1) |
 | `subject` | string, 1–150 |
 | `message` | string, 1–5000 |
 | `context` | optional string, ≤ 500 (page, vacancy title) |
@@ -104,7 +104,7 @@ Deletes every ticket of one sender from the calling source, with its messages, l
 | Field | Type and bounds |
 |---|---|
 | `request_id` | UUID, unique per source; the idempotency key |
-| `sender_kind` | the **same** `sender_kind` the site used at intake for this person |
+| `sender_kind` | the **same** `sender_kind` the site used at intake for this person: `candidate`, `volunteer`, `manager` or `visitor` (`visitor` added 2026-12-01: additive, v1) |
 | `sender_ref` | string, 1–64, the same `sender_ref` used at intake |
 
 Tickets are matched on `source + sender_kind + sender_ref`. A request with a different `sender_kind` than the one used at intake matches nothing and answers 200 `{ "deleted": 0 }`.

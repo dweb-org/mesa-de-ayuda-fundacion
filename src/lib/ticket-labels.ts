@@ -19,12 +19,13 @@ export const SOURCE_LABELS: Record<TicketSource, string> = {
   voluntariado: "Voluntariado",
 };
 
-export const SENDER_KIND_VALUES = ["candidate", "volunteer", "manager"] as const;
+export const SENDER_KIND_VALUES = ["candidate", "volunteer", "manager", "visitor"] as const;
 export type SenderKind = (typeof SENDER_KIND_VALUES)[number];
 export const SENDER_KIND_LABELS: Record<SenderKind, string> = {
   candidate: "Candidata/o",
   volunteer: "Voluntaria/o",
   manager: "Gestor/a",
+  visitor: "Visitante",
 };
 
 export const CATEGORY_LABELS: Record<string, string> = {
@@ -33,6 +34,9 @@ export const CATEGORY_LABELS: Record<string, string> = {
   documentos: "Documentos",
   eventos_horas: "Eventos y horas",
   otro: "Otro",
+  sitio: "Problema con el sitio",
+  acceso: "No puedo entrar al panel",
+  sugerencia: "Sugerencia",
 };
 
 export const TICKET_NUMBER = /^SOP-\d{6}$/;

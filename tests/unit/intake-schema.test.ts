@@ -53,6 +53,17 @@ describe("IntakeCase", () => {
     expect(issuesOf({ ...valid, sender_kind: "staff" })).toEqual(["sender_kind"]);
   });
 
+  it("accepts a visitor with a 64-character lowercase hex sender_ref", () => {
+    const sender_ref = "0123456789abcdef".repeat(4);
+    expect(issuesOf({ ...valid, sender_kind: "visitor", sender_ref })).toEqual([]);
+  });
+
+  it("accepts the sitio, acceso and sugerencia categories", () => {
+    for (const category of ["sitio", "acceso", "sugerencia"]) {
+      expect(issuesOf({ ...valid, category })).toEqual([]);
+    }
+  });
+
   it("accepts markup and emoji unchanged", () => {
     const message = '<script>alert("x")</script> 👋🏽 ¡Gracias! <img src=x onerror=alert(1)>';
     const subject = "<b>Ayuda</b> 🙏";

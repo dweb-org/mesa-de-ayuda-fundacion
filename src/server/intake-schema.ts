@@ -3,8 +3,17 @@ import "server-only";
 // escaping): it is stored as given and always rendered as text.
 import { z } from "zod";
 
-export const SENDER_KINDS = ["candidate", "volunteer", "manager"] as const;
-export const CATEGORIES = ["postulacion", "cuenta", "documentos", "eventos_horas", "otro"] as const;
+export const SENDER_KINDS = ["candidate", "volunteer", "manager", "visitor"] as const;
+export const CATEGORIES = [
+  "postulacion",
+  "cuenta",
+  "documentos",
+  "eventos_horas",
+  "otro",
+  "sitio",
+  "acceso",
+  "sugerencia",
+] as const;
 
 const senderFields = {
   request_id: z.uuid(),

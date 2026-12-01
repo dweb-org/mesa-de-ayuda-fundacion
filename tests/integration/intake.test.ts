@@ -1,5 +1,5 @@
 // Runs against the local Supabase stack (npm run test:integration). Mail is stubbed.
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/server/mail", () => ({ sendMail: vi.fn(async () => {}) }));
@@ -89,12 +89,15 @@ beforeAll(async () => {
 // Rows this run leaves without a ticket (the erase audit event and request).
 const eraseEventIds: string[] = [];
 const eraseRequestIds: string[] = [];
+// Visitor refs are 64-character hex, so the MDL-run prefix cleanup misses them.
+const visitorRefs: string[] = [];
 
 afterAll(async () => {
   // Leave the local database as found: the pgTAP tests count rows and restart the sequence.
   // One after the other: run in parallel, the tickets and intake_requests deletes can deadlock.
   const results = [
     await db.from("tickets").delete().like("sender_ref", `MDL-${run}-%`),
+    await db.from("tickets").delete().in("sender_ref", visitorRefs),
     await db.from("ticket_events").delete().in("id", eraseEventIds),
     await db.from("intake_requests").delete().in("request_id", [...eraseRequestIds, ...caseRequestIds]),
     await db.from("rate_limits").delete().neq("key", ""),
@@ -386,6 +389,31 @@ describe("POST /api/intake/v1/erase", () => {
     expect(await retry.json()).toEqual({ error: "erased" });
     expect(await ticketsOf(goneRef)).toHaveLength(0);
     expect(mail).not.toHaveBeenCalled();
+  });
+
+  it("creates a visitor case and erases it by sender", async () => {
+    const visitorRef = randomBytes(32).toString("hex");
+    visitorRefs.push(visitorRef);
+    const visitorCase = aCase(visitorRef, { sender_kind: "visitor", category: "sugerencia" });
+    const created = await postCase(signed("/api/intake/v1/cases", JSON.stringify(visitorCase)));
+    expect(created.status).toBe(201);
+    await runAfter();
+    expect(Object.keys(await created.json())).toEqual(["number"]);
+
+    const erase = { request_id: randomUUID(), sender_kind: "visitor", sender_ref: visitorRef };
+    eraseRequestIds.push(erase.request_id);
+    const erased = await postErase(signed("/api/intake/v1/erase", JSON.stringify(erase)));
+    expect(erased.status).toBe(200);
+    expect(await erased.json()).toEqual({ deleted: 1 });
+    const { data: events } = await db
+      .from("ticket_events")
+      .select("id")
+      .is("ticket_id", null)
+      .eq("kind", "erase")
+      .order("created_at", { ascending: false })
+      .limit(1);
+    eraseEventIds.push(...(events ?? []).map((event) => event.id as string));
+    expect(await ticketsOf(visitorRef)).toHaveLength(0);
   });
 
   it("refuses an invalid erase request with 422", async () => {
