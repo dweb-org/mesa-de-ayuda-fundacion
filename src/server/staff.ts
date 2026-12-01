@@ -23,7 +23,15 @@ import { statusAfterStaffReply, type TicketStatus } from "./status";
 import { getSupabaseAdmin } from "./supabase-admin";
 import { newCaseToken } from "./tokens";
 
-export type ActionError = "forbidden" | "invalid" | "not_found" | "failed";
+export type ActionError =
+  | "forbidden"
+  | "invalid"
+  | "not_found"
+  | "failed"
+  // Equipo (team.ts): the email already has an account, the last active admin, the caller themselves.
+  | "exists"
+  | "last_admin"
+  | "self";
 export type ActionResult<T extends object = object> = ({ ok: true } & T) | { ok: false; error: ActionError };
 
 const Number_ = z.string().regex(TICKET_NUMBER);

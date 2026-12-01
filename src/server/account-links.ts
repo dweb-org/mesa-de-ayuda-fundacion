@@ -64,13 +64,16 @@ const PURPOSE_TYPES: Record<AccountLinkPurpose, readonly AccountLinkType[]> = {
  * same kind. `mailed` is false when the email could not be sent within the
  * budget (the link is still valid; the caller may resend). Throws
  * AccountLinkError when no link was made, or "failed" for a type the
- * purpose does not allow (nothing generated).
+ * purpose does not allow (nothing generated). `beforeMail`, when given, runs
+ * after the link is made and before the email (the user id is known then):
+ * false sends nothing (`mailed` false); a throw propagates, unmailed.
  */
 export async function sendAccountLink(
   type: AccountLinkType,
   email: string,
   name: string,
   purpose: AccountLinkPurpose,
+  beforeMail?: (userId: string) => Promise<boolean>,
 ): Promise<{ userId: string; mailed: boolean }> {
   if (!PURPOSE_TYPES[purpose].includes(type)) throw new AccountLinkError("failed");
   const { data, error } = await getSupabaseAdmin().auth.admin.generateLink({ type, email });
@@ -80,6 +83,7 @@ export async function sendAccountLink(
     console.error(`account: ${type} link not generated [${error?.status ?? "unknown"}]`);
     throw new AccountLinkError("failed");
   }
+  if (beforeMail && !(await beforeMail(data.user.id))) return { userId: data.user.id, mailed: false };
   const link = accountLink(type, token);
   let mailed = false;
   try {
@@ -145,13 +149,19 @@ export async function resetTarget(email: string): Promise<string | null> {
 
 /**
  * Sends a recovery link when `email` is a reset target; otherwise nothing.
- * Runs after the response (after()), so its timing is not observable. Never
- * throws and never logs the email.
+ * The target is checked again after the link is made and before it is
+ * mailed (ruling R33): a member removed or reset in between gets no email.
+ * `target` is resetTarget (replaceable in tests). Runs after the response
+ * (after()), so its timing is not observable. Never throws and never logs
+ * the email.
  */
-export async function sendResetIfMember(email: string): Promise<void> {
+export async function sendResetIfMember(
+  email: string,
+  target: (email: string) => Promise<string | null> = resetTarget,
+): Promise<void> {
   try {
-    const to = await resetTarget(email);
-    if (to) await sendAccountLink("recovery", to, "", "reset");
+    const to = await target(email);
+    if (to) await sendAccountLink("recovery", to, "", "reset", async () => (await target(email)) === to);
   } catch (error) {
     console.error(`account: reset not sent [${safeErrorCode(error)}]`);
   }

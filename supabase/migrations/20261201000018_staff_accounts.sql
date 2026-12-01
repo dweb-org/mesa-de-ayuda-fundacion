@@ -157,3 +157,131 @@ create table public.staff_audit (
 alter table public.staff_audit enable row level security;
 revoke all on table public.staff_audit from public, anon, authenticated;
 grant select, insert, update, delete on table public.staff_audit to service_role;
+
+-- 10. The Equipo actions (TASK-022, APR-008; spec §5.3), one transaction
+-- each, called only by the server with the service role after it checked
+-- the caller is an admin. Auth-side steps (generateLink, deleteFactor, mail)
+-- stay in the app: it calls this first (the cutoff is set before any factor
+-- is deleted or any link or notice is sent) and writes nothing else here.
+--   invite       inserts the row (p_role, p_display_name), invited_at and a
+--                72-hour setup window; 'exists' when the row is there.
+--   resend       reopens the window, only for an invited person (active row,
+--                no factor that counts: reopening it for a set-up member
+--                would stop their factor counting).
+--   reset_factor sets sessions_valid_after and reopens the window (active row).
+--   remove       sets removed_at and sessions_valid_after (active row).
+--   restore      clears removed_at (removed row); nothing else.
+-- Times come from the database clock (clock_timestamp(), read after the
+-- locks). Every action first locks the active admin rows (in user_id order,
+-- so two calls never deadlock): two admins removing each other run one after
+-- the other, and the second sees the first's result. Guards: the actor never
+-- acts on themselves ('self'), the last active admin is never removed
+-- ('last_admin'), and the actor must be an active admin ('forbidden'). On
+-- success exactly one staff_audit row (ids only) is written in the same
+-- transaction. Returns 'ok' or the refusal code; no data is returned.
+create function public.staff_team_action(
+  p_actor uuid,
+  p_target uuid,
+  p_action text,
+  p_role text default null,
+  p_display_name text default null
+)
+returns text
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_target public.staff%rowtype;
+  v_now timestamptz;
+  v_admins int;
+  v_counted boolean;
+  v_exists boolean;
+begin
+  if p_actor is null or p_target is null
+     or p_action is null or p_action not in ('invite', 'resend', 'reset_factor', 'remove', 'restore') then
+    return 'invalid';
+  end if;
+  if p_actor = p_target then
+    return 'self';
+  end if;
+
+  perform 1 from public.staff s
+  where s.role = 'admin' and s.removed_at is null
+  order by s.user_id
+  for update;
+  v_now := clock_timestamp();
+
+  select * into v_target from public.staff s where s.user_id = p_target for update;
+  v_exists := found;
+
+  if p_action = 'remove' and v_exists and v_target.role = 'admin' and v_target.removed_at is null then
+    select count(*) into v_admins from public.staff s where s.role = 'admin' and s.removed_at is null;
+    if v_admins <= 1 then
+      return 'last_admin';
+    end if;
+  end if;
+
+  if not exists (select 1 from public.staff a
+                 where a.user_id = p_actor and a.role = 'admin' and a.removed_at is null) then
+    return 'forbidden';
+  end if;
+
+  if p_action = 'invite' then
+    if v_exists then
+      return 'exists';
+    end if;
+    if p_role is null or p_role not in ('admin', 'lector')
+       or p_display_name is null or char_length(btrim(p_display_name)) not between 1 and 80 then
+      return 'invalid';
+    end if;
+    begin
+      insert into public.staff (user_id, role, display_name, invited_at, mfa_setup_until)
+      values (p_target, p_role, btrim(p_display_name), v_now, v_now + interval '72 hours');
+    exception when unique_violation then
+      return 'exists';
+    end;
+  elsif not v_exists then
+    return 'not_found';
+  elsif p_action = 'resend' then
+    if v_target.removed_at is not null then
+      return 'invalid';
+    end if;
+    select exists (select 1 from auth.mfa_factors f
+                   where f.user_id = p_target
+                     and f.status = 'verified'
+                     and f.created_at <= v_target.mfa_setup_until
+                     and f.created_at >= v_target.mfa_setup_until - interval '72 hours')
+      into v_counted;
+    if v_counted then
+      return 'invalid';
+    end if;
+    update public.staff set mfa_setup_until = v_now + interval '72 hours' where user_id = p_target;
+  elsif p_action = 'reset_factor' then
+    if v_target.removed_at is not null then
+      return 'invalid';
+    end if;
+    update public.staff
+    set sessions_valid_after = v_now, mfa_setup_until = v_now + interval '72 hours'
+    where user_id = p_target;
+  elsif p_action = 'remove' then
+    if v_target.removed_at is not null then
+      return 'invalid';
+    end if;
+    update public.staff set removed_at = v_now, sessions_valid_after = v_now where user_id = p_target;
+  else -- restore
+    if v_target.removed_at is null then
+      return 'invalid';
+    end if;
+    update public.staff set removed_at = null where user_id = p_target;
+  end if;
+
+  insert into public.staff_audit (at, actor_user_id, action, target_user_id)
+  values (v_now, p_actor, p_action, p_target);
+  return 'ok';
+end;
+$$;
+
+revoke execute on function public.staff_team_action(uuid, uuid, text, text, text) from public, anon, authenticated;
+grant execute on function public.staff_team_action(uuid, uuid, text, text, text) to service_role;
