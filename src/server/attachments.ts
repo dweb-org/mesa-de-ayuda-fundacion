@@ -257,9 +257,10 @@ export async function confirmForLink(link: ActiveLink, ids: string[]): Promise<{
  * Images sent with a new case (contract §2.4): on the case's intake link
  * (found by the signed route), the per-link confirm limit, confirmForLink,
  * then the ready ids are attached to the case's first message
- * (attach_to_first_message). An id already attached to that message by an
- * earlier confirm is reported ready again, so a site's retry never calls an
- * attached image refused; an id attached to any other message stays rejected.
+ * (attach_to_first_message). `ready` is every id now attached to that
+ * message, including one attached by an earlier confirm (a site's retry gets
+ * the same answer); every other id is `rejected`, including one attached to
+ * any other message.
  */
 export async function confirmIntakeUploads(link: ActiveLink, ids: string[]): Promise<ConfirmResult> {
   if (!(await hitConfirmLimit(link))) return { result: "rate_limited" };
@@ -272,12 +273,14 @@ export async function confirmIntakeUploads(link: ActiveLink, ids: string[]): Pro
     });
     if (error) throw new Error(`attach_to_first_message failed: ${error.code}`);
   }
-  const ready = new Set(checked.ready);
-  const earlier = await onFirstMessage(link, checked.rejected);
+  // Decided from the rows as they are now: an id is ready only when it is on
+  // the first message. One that a case-page reply took between the check and
+  // the attach is on that reply, so it is rejected, never reported ready.
+  const attached = await onFirstMessage(link, ids);
   return {
     result: "ok",
-    ready: ids.filter((id) => ready.has(id) || earlier.has(id)),
-    rejected: ids.filter((id) => !ready.has(id) && !earlier.has(id)),
+    ready: ids.filter((id) => attached.has(id)),
+    rejected: ids.filter((id) => !attached.has(id)),
   };
 }
 

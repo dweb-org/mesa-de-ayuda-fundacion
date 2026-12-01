@@ -1,5 +1,5 @@
 begin;
-select plan(49);
+select plan(56);
 
 -- Tickets: t1 open (link l1 active, l1old revoked), t2 open (link l2), t3 closed (link l3).
 insert into public.tickets (id, number, source, sender_kind, sender_ref, contact_name, contact_email, category, subject, status)
@@ -18,21 +18,23 @@ select is(
    from unnest(array['public', 'anon', 'authenticated']) r,
         unnest(array['public.attachments_create_slots(uuid, integer)',
                      'public.attachment_set_result(uuid, uuid, boolean, integer, integer, integer, text)',
-                     'public.requester_reply(uuid, text, public.ticket_status, uuid[])']) f),
-  false, 'PUBLIC, anon and authenticated cannot execute the three functions');
+                     'public.requester_reply(uuid, text, public.ticket_status, uuid[])',
+                     'public.attach_to_first_message(uuid, uuid, uuid[])']) f),
+  false, 'PUBLIC, anon and authenticated cannot execute the four functions');
 select is(
   (select bool_and(has_function_privilege('service_role', f, 'execute'))
    from unnest(array['public.attachments_create_slots(uuid, integer)',
                      'public.attachment_set_result(uuid, uuid, boolean, integer, integer, integer, text)',
-                     'public.requester_reply(uuid, text, public.ticket_status, uuid[])']) f),
-  true, 'service_role executes the three functions');
+                     'public.requester_reply(uuid, text, public.ticket_status, uuid[])',
+                     'public.attach_to_first_message(uuid, uuid, uuid[])']) f),
+  true, 'service_role executes the four functions');
 select is(
   (select bool_or(prosecdef) from pg_proc
-   where proname in ('attachments_create_slots', 'attachment_set_result', 'requester_reply') and pronamespace = 'public'::regnamespace),
+   where proname in ('attachments_create_slots', 'attachment_set_result', 'requester_reply', 'attach_to_first_message') and pronamespace = 'public'::regnamespace),
   false, 'none is SECURITY DEFINER');
 select is(
   (select bool_and(proconfig @> array['search_path=""']) from pg_proc
-   where proname in ('attachments_create_slots', 'attachment_set_result', 'requester_reply') and pronamespace = 'public'::regnamespace),
+   where proname in ('attachments_create_slots', 'attachment_set_result', 'requester_reply', 'attach_to_first_message') and pronamespace = 'public'::regnamespace),
   true, 'each sets search_path to empty');
 select is(to_regprocedure('public.requester_reply(uuid, text, public.ticket_status)'), null,
   'the 3-argument requester_reply no longer exists');
@@ -173,6 +175,45 @@ select throws_ok(
 select throws_ok(
   $$select public.staff_reply('SOP-900301', null, '', false, 'waiting_on_requester', repeat('8', 64))$$,
   '23514', null, 'a staff reply with an empty body still fails');
+
+-- attach_to_first_message (TASK-026). t2 (link l2, plus a second link l2b):
+-- an internal note first, then the first requester message, then a reply.
+insert into public.case_links (id, ticket_id, token_hash)
+values ('00000000-0000-0000-0000-0000000001b4', '00000000-0000-0000-0000-0000000001a2', repeat('4', 64));
+insert into public.messages (id, ticket_id, author, body, internal, created_at)
+values ('00000000-0000-0000-0000-0000000001e0', '00000000-0000-0000-0000-0000000001a2', 'staff', 'nota', true, now() - interval '3 minutes'),
+       ('00000000-0000-0000-0000-0000000001e1', '00000000-0000-0000-0000-0000000001a2', 'requester', 'primero', false, now() - interval '2 minutes'),
+       ('00000000-0000-0000-0000-0000000001e2', '00000000-0000-0000-0000-0000000001a2', 'requester', 'respuesta', false, now() - interval '1 minute');
+insert into public.attachments (id, ticket_id, link_id, message_id, storage_path, status, width, height, bytes) values
+  ('00000000-0000-0000-0000-0000000001d1', '00000000-0000-0000-0000-0000000001a2', '00000000-0000-0000-0000-0000000001b2', null, '00000000-0000-0000-0000-0000000001a2/d1.webp', 'ready', 1, 1, 1),
+  ('00000000-0000-0000-0000-0000000001d2', '00000000-0000-0000-0000-0000000001a2', '00000000-0000-0000-0000-0000000001b2', null, '00000000-0000-0000-0000-0000000001a2/d2.webp', 'pending', null, null, null),
+  ('00000000-0000-0000-0000-0000000001d3', '00000000-0000-0000-0000-0000000001a2', '00000000-0000-0000-0000-0000000001b4', null, '00000000-0000-0000-0000-0000000001a2/d3.webp', 'ready', 1, 1, 1),
+  ('00000000-0000-0000-0000-0000000001d4', '00000000-0000-0000-0000-0000000001a2', '00000000-0000-0000-0000-0000000001b2', '00000000-0000-0000-0000-0000000001e2', '00000000-0000-0000-0000-0000000001a2/d4.webp', 'ready', 1, 1, 1);
+
+create temp table d_ids as select array['00000000-0000-0000-0000-0000000001d1', '00000000-0000-0000-0000-0000000001d2',
+  '00000000-0000-0000-0000-0000000001d3', '00000000-0000-0000-0000-0000000001d4']::uuid[] as ids;
+select is(public.attach_to_first_message('00000000-0000-0000-0000-0000000001a2', '00000000-0000-0000-0000-0000000001b2', (select ids from d_ids)),
+  1, 'only the ready, unattached row of this ticket and link is attached');
+select is((select message_id from public.attachments where id = '00000000-0000-0000-0000-0000000001d1'),
+  '00000000-0000-0000-0000-0000000001e1'::uuid, 'it gets the first non-internal message, not the internal note');
+select is(
+  (select array_agg(coalesce(message_id::text, '-') order by id) from public.attachments
+   where id in ('00000000-0000-0000-0000-0000000001d2', '00000000-0000-0000-0000-0000000001d3', '00000000-0000-0000-0000-0000000001d4')),
+  array['-', '-', '00000000-0000-0000-0000-0000000001e2'],
+  'a pending row, another link''s row and a row attached to another message are untouched');
+select is(
+  (select array_agg(actor || ' ' || detail::text) from public.ticket_events
+   where ticket_id = '00000000-0000-0000-0000-0000000001a2' and kind = 'attachment_added'),
+  array['voluntariado {"ids": ["00000000-0000-0000-0000-0000000001d1"], "count": 1}'],
+  'one attachment_added event {count, ids} with the source as actor');
+select is(public.attach_to_first_message('00000000-0000-0000-0000-0000000001a2', '00000000-0000-0000-0000-0000000001b2', (select ids from d_ids)),
+  0, 'a repeat attaches nothing');
+select is((select count(*)::int from public.ticket_events
+   where ticket_id = '00000000-0000-0000-0000-0000000001a2' and kind = 'attachment_added'),
+  1, 'a repeat writes no event');
+select is(public.attach_to_first_message('00000000-0000-0000-0000-0000000001a3', '00000000-0000-0000-0000-0000000001b3',
+    array['00000000-0000-0000-0000-0000000001d1']::uuid[]),
+  0, 'a ticket without messages attaches nothing');
 
 select * from finish();
 rollback;

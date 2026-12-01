@@ -262,6 +262,69 @@ describe("POST /api/intake/v1/attachments/confirm", () => {
     expect(await res.json()).toEqual({ error: "not_found" });
   });
 
+  it("an image a reply takes between the check and the attach is rejected, never reported ready", async () => {
+    const c = await aCaseWithImages(1);
+    await put(c.uploads[0].uploadUrl, pngBytes, "image/png");
+    const id = c.uploads[0].id;
+    const { data: reply, error } = await db
+      .from("messages")
+      .insert({ ticket_id: c.ticketId, author: "requester", body: "Respuesta", internal: false })
+      .select("id")
+      .single();
+    if (error) throw error;
+    // As if the sender's case-page reply attached the image just before the attach runs.
+    const realRpc = db.rpc.bind(db);
+    vi.spyOn(db, "rpc").mockImplementation((async (fn: string, args?: Record<string, unknown>) => {
+      if (fn === "attach_to_first_message") {
+        const { error: takeError } = await db.from("attachments").update({ message_id: reply.id }).eq("id", id);
+        if (takeError) throw takeError;
+      }
+      return realRpc(fn, args);
+    }) as unknown as typeof db.rpc);
+
+    const res = await confirm({ number: c.number, ids: [id] });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ready: [], rejected: [id] });
+    expect(await rowsOf(c.ticketId)).toEqual([expect.objectContaining({ status: "ready", message_id: reply.id })]);
+    expect(await addedEvents(c.ticketId)).toEqual([]);
+  });
+
+  /** Fills a fixed-window limit for the current and the next window, so a boundary cannot reset it. */
+  async function fillLimit(key: string, limit: number, windowSeconds: number): Promise<void> {
+    const start = Math.floor(Date.now() / 1000 / windowSeconds) * windowSeconds;
+    const { error } = await db.from("rate_limits").upsert(
+      [start, start + windowSeconds].map((s) => ({ key, window_start: new Date(s * 1000).toISOString(), count: limit })),
+      { onConflict: "key,window_start" },
+    );
+    if (error) throw error;
+  }
+
+  it("over the per-source limit answers 429 and checks nothing", async () => {
+    const c = await aCaseWithImages(1);
+    await put(c.uploads[0].uploadUrl, pngBytes, "image/png");
+    await fillLimit("confirm:source:reclutamiento", 60, 60);
+    try {
+      const res = await confirm({ number: c.number, ids: [c.uploads[0].id] });
+      expect(res.status).toBe(429);
+      expect(await res.json()).toEqual({ error: "rate_limited" });
+      expect(await rowsOf(c.ticketId)).toEqual([expect.objectContaining({ status: "pending", message_id: null })]);
+    } finally {
+      await db.from("rate_limits").delete().eq("key", "confirm:source:reclutamiento");
+    }
+  });
+
+  it("over the per-link confirm limit answers 429 and checks nothing", async () => {
+    const c = await aCaseWithImages(1);
+    await put(c.uploads[0].uploadUrl, pngBytes, "image/png");
+    const { data: link, error } = await db.from("case_links").select("id").eq("ticket_id", c.ticketId).single();
+    if (error) throw error;
+    await fillLimit(`case:confirm:${link.id}`, 10, 3600);
+    const res = await confirm({ number: c.number, ids: [c.uploads[0].id] });
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: "rate_limited" });
+    expect(await rowsOf(c.ticketId)).toEqual([expect.objectContaining({ status: "pending", message_id: null })]);
+  });
+
   it("a failure answers 500 and logs a code only", async () => {
     const c = await aCaseWithImages(1);
     await put(c.uploads[0].uploadUrl, pngBytes, "image/png");

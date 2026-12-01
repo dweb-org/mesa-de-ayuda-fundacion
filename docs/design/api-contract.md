@@ -143,7 +143,7 @@ Checks the images a site uploaded with a new case (§2.2 `uploads`) and attaches
 
 **Processing order:** signature → per-source limit → the flag (404) → `ids` (422) → the case: a ticket with this number **from the calling source**, and its oldest non-revoked link (404 otherwise; another source's number is not found) → per-link limit (10 per hour, key `case:confirm:<link id>`, shared with §3.4) → the checks of §3.4, per id, one after another → the ids that end `ready` are attached to the case's first non-internal message (`attach_to_first_message`, one statement; a row already attached is left as it is), and the event `attachment_added` `{ count, ids }` (actor: the source) is written when any was attached.
 
-**Per id:** as §3.4, on that link. In addition, an id already attached to the first message by an earlier confirm is listed in `ready` again, so a retry after a timeout gets the same answer and attaches nothing twice. An id attached to any other message, or not of this link, is in `rejected`.
+**Per id:** checked as §3.4, on that link. The lists are then read from the rows after the attach: an id is in `ready` exactly when it is a `ready` image of this link attached to the first message, including one attached by an earlier confirm, so a retry after a timeout gets the same answer and attaches nothing twice. Every other id is in `rejected`: refused files, ids not of this link, and an image attached to any other message (for example one the sender attached to a reply on the case page, which shares the link, between the check and the attach).
 
 **Responses**
 
