@@ -13,7 +13,7 @@
 
 - Fact: the help desk has one staff user, the owner, created by hand in the Supabase dashboard and added to `public.staff` with SQL (`docs/operations/deployment.md`). `public.staff` has a single column, `user_id uuid primary key references auth.users (id) on delete cascade` (`supabase/migrations/20261118000001_init.sql:85-87`).
 - Fact: every staff RLS policy uses `public.is_staff()`, which today is true for any row in `staff` for `auth.uid()`, with no check of the session's assurance level (`supabase/migrations/20261118000001_init.sql:115-147`; `supabase/migrations/20261118000014_attachments.sql:43`).
-- Fact: staff login is email and password only. `src/server/auth-actions.ts:3-4` cites "no second factor: ADR-014 §11". ADR-014 §11 (FUNDACION) defers a TOTP second factor "until a second administrator exists", because with one administrator nobody could recover a lost factor. The threat model records this as a known gap against the chosen ASVS 5.0.0 L2 level for V6 (§1, and §5 "Deferred: second factor for staff"), and ties a login CAPTCHA to the second staff user (§5 "Accepted: targeted login lockout").
+- Fact: staff login is email and password only. `src/server/auth-actions.ts:3-4` cites "no second factor: ADR-014 §11". ADR-014 §11 (FUNDACION) defers a TOTP second factor "until a second administrator exists", because with one administrator nobody could recover a lost factor. The threat model records this as a known gap against the chosen ASVS 5.0.0 L2 level for V6 (§1, and §5 "Second factor for staff", headed "Deferred: second factor for staff" when this ADR was written; renamed "Planned: …" by TASK-016 and "Second factor for staff: implemented, pending release (was deferred, then planned)" by TASK-023), and ties a login CAPTCHA to the second staff user (§5 "Accepted: targeted login lockout").
 - Fact: TOTP is off in the local stack (`supabase/config.toml:310-312`, `enroll_enabled = false`, `verify_enabled = false`). `minimum_password_length = 12` (`supabase/config.toml:184`); email `otp_expiry = 3600` (`supabase/config.toml:240`). The hosted project's Auth settings are not recorded in the repository (unknown until checked in TASK-023).
 - Fact: the foundation's director is to become the second staff user, with read access and internal notes only (spec §1, §7). That is the event ADR-014 §11 and the threat model named for revisiting two-factor and the login CAPTCHA.
 - Fact: the app already sends email through Brevo's SMTP relay with branded templates in the repository (`src/server/mail.ts`, `src/server/mail-templates.ts`) and already uses Cloudflare Turnstile on the case page (`src/server/turnstile.ts`; ADR-0001).
@@ -44,7 +44,7 @@
 
 1. **Enforced by soporte** (chosen; the builder's call, accepted by the owner): an httpOnly, SameSite=Lax, Secure cookie with the login time and last activity, signed with HMAC-SHA256 under a new server secret `SESSION_LIMIT_SECRET`, checked by `staffCaller()` and the staff pages. Works on any Supabase plan and is tested in the repository.
 2. **Supabase's own session timeouts.** Not chosen: availability depends on the Supabase plan (not verified for this project's plan) and the behaviour is configured outside the repository and not tested here.
-3. Keep the current approach (no idle or absolute limit). Leaves V7 session-timeout requirements unaddressed.
+3. Keep the current approach (no idle or absolute limit). Leaves the help desk with no idle or absolute session timeout, while the threat model holds the Session Management chapter (V7) to ASVS L2 (`docs/security/threat-model.md` §1) and the owner decided both limits (spec §7; REQ-013).
 
 ## Decision
 
@@ -65,7 +65,7 @@ Rules for later work: no third role, per-case permission or second check functio
 - Risk: releasing the migration alone would lock everyone out of cases (no one has a factor yet), so TASK-017 to TASK-020 ship together (plan, Global Constraints).
 - Cost class: none. TOTP is available on every Supabase plan (spec §3); Brevo and Turnstile are already in use on their free plans.
 - New secret: `SESSION_LIMIT_SECRET` (32+ characters, server only).
-- Migration and rollback: one migration (TASK-017). Rolling back means restoring the old `is_staff()` and dropping the new columns, functions, grant, policy and `staff_audit`; the FK change back to `on delete cascade` would again allow a dashboard delete to erase a staff row. The exact rollback steps are written with the migration (unknown until then).
+- Migration and rollback: one migration (TASK-017). Rolling back means restoring the old `is_staff()` and dropping the new columns, functions, grant, policy and `staff_audit`; the FK change back to `on delete cascade` would again allow a dashboard delete to erase a staff row. The exact rollback steps, including deleting every staff row except the owner's first (the old `is_staff()` would give any row full access), are in `docs/operations/deployment.md`, "Staff accounts release" (TASK-023).
 - Revisit when: a third role or per-case permissions are requested; Supabase session timeouts become available and tested for this project; recovery codes or passkeys are requested; or at the next security review.
 
 ## Status history

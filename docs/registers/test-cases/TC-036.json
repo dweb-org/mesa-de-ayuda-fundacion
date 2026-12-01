@@ -1,0 +1,32 @@
+{
+  "id": "TC-036",
+  "requirement_ids": [
+    "REQ-011"
+  ],
+  "scenario": "The two-factor step: set-up only inside the window, codes limited to 5 failures per 15 minutes per user, single-use, parallel attempts bounded, removed members and out-of-window factors refused, login slots refunded only for the right user",
+  "steps": [
+    "Run tests/integration/mfa.test.ts (npm run test:integration) on the local stack"
+  ],
+  "expected_result": "Inside the setup window the QR and secret, one code, then aal2, /inbox and the login slots refunded; set-up refused when the window is closed and for a non-member (signed out); confirmFactor refuses another factor id; a right code at aal1 reaches /inbox, or /cuenta/contrasena with siguiente=contrasena; a malformed code counts nothing; after 5 wrong codes the right one is refused with the same message; the same code in another browser, or used in the previous window, is refused before Supabase and spends no failure slot; at most 5 parallel codes reach Supabase; a removed member and a factor outside the window are refused and signed out; slots are refunded only for the user the login_pending cookie names",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "security",
+  "security": {
+    "attack_scenario": "Password holder replays an observed code, brute-forces codes in parallel, or uses a factor enrolled outside the setup window",
+    "execution_method": "Server actions with Supabase calls spied, parallel requests",
+    "expected_secure_behavior": "Code-step message, no aal2, failure bucket bounded",
+    "severity": "High",
+    "evidence_required": "test:integration output"
+  },
+  "result": "PASSED",
+  "run_id": "RUN-2026-12-01-01",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "local",
+      "description": "13 tests passed (Task 6 fix round 2, 950f85d); passed in the full integration run at 46bb7d9. RED for single use: with the reservation disabled the replay tests failed (local GoTrue accepts a replayed code)"
+    }
+  ]
+}

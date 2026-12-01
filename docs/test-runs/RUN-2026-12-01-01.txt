@@ -1,0 +1,72 @@
+run_id: RUN-2026-12-01-01
+tasks: TASK-016, TASK-017, TASK-018, TASK-019, TASK-020, TASK-021, TASK-022, TASK-023 (staff accounts, plan docs/superpowers/plans/2026-11-30-staff-accounts.md)
+approval: APR-007, amended by APR-008 (staff_team_action)
+session: TASK-023 implementer (documentation only; not a K082 verifier)
+purpose: one summary of the latest gate results for the staff accounts branch, test cases TC-029 to TC-041
+nature of this file: a SUMMARY, not one fresh run. The results below are the implementers' own runs (one per task and fix round, taken from their T3 reports), the controller's diagnostic run for the case-access timeout, and the TASK-023 implementer's single `npm run check` on the docs-only change. The raw logs were kept in each session's scratch area and are not durable; the per-task reports (.superpowers/sdd/2026-11-30-staff-accounts/task-*-report.md) are git-ignored. A final full run of all three suites under normal machine load is STILL PENDING and is required before any task moves to VERIFIED.
+branch: claude/soporte-user-creation-01d378 (worktree)
+head_commit: 46bb7d9 (code); the TASK-023 commit adds documentation only
+environment: local only. Linux WSL2; local Supabase stack via npx supabase@3.1.0 (Docker), synthetic data; mail and Turnstile mocked in the integration tests; no hosted Supabase project, Vercel, Brevo or GitHub touched; nothing checked in a browser (AI-VERIFY-006)
+
+----- latest result per suite -----
+
+pgTAP (`npx supabase@3.1.0 db reset`; `npx supabase@3.1.0 test db`)
+  at f398c18 (Task 7, TASK-022): Files=16, Tests=298, Result: PASS
+    staff_accounts.test.sql 41 assertions (TC-029), staff_team.test.sql 41 assertions (TC-030)
+  no SQL changed after f398c18 (46bb7d9 changed only app code, docs and tests)
+  earlier: 238 (79a9438), 253 (c2c0c9c), 257 (b02104e), all PASS
+
+npm run test:integration (local stack)
+  at 46bb7d9 (Task 7 fix round 1, TASK-022): 206 passed, 1 failed
+    the failure: tests/integration/case-access.test.ts "the 61st read of a link in an hour gets 429", Test timed out in 5000ms
+    every new or changed staff-accounts file passed in that run: staff-roles (TC-035), mfa (TC-036), login (TC-037), session-limit and staff-actions (TC-038), account-links (TC-039, TC-040), team 22/22 (TC-041)
+  at f398c18: 199 passed, 2 failed (the same case-access timeout; attachment-deletion "one cron run deletes more than 500 queued paths" timed out once and passed when rerun alone)
+  targeted latest counts: team 22/22 (46bb7d9); account-links 21, mfa 13, login 16 (950f85d); session-limit 10 (1aa3e13); staff-roles 14 (1796959)
+  earlier full runs, all exit 0: 122 (79a9438), 123 (c2c0c9c), 137 (1796959), 152 (b02104e), 154 (e1d20cd), 160 (661f0ff), 164 (1aa3e13), 181 (357f251), 182 (fbf3d99), 185 (950f85d)
+
+npm run check (lint, typecheck, unit tests, build, check:keys)
+  last full pass, exit 0: f398c18 (Task 7): lint 0 errors and the 2 pre-existing warnings in tests/integration/login.test.ts; typecheck; 24 unit files, 176 tests; build (/equipo partial prerender); check:keys: no service key in .next/static
+  at 46bb7d9 (Task 7 fix round 1): lint and typecheck passed; the unit step failed twice on 5 s timeouts in tests/unit/heic-decode.test.ts and tests/unit/image-check.test.ts (load average about 26); both files passed alone, 20/20; npm run build exit 0; npm run check:keys exit 0
+  TASK-023 (this commit, docs only), one run, 2026-11-30 20:04 local time, load average 31.05 at the start and 34.95 at the end:
+    $ npm run check
+    ✖ 2 problems (0 errors, 2 warnings)            (the pre-existing login.test.ts warnings)
+    typecheck: passed
+     × rejects a truncated JPEG as decode and an image over 50 MP as decode 5059ms
+     × malformed HEIC is rejected without crashing 5036ms
+    TestTimeoutError: Test timed out in 5000ms.
+     Test Files  2 failed | 22 passed (24)
+          Tests  2 failed | 174 passed (176)
+    exit=1 (build and check:keys did not run: the script stops at the failed unit step)
+  TASK-023 diagnosis, same code, same minute (load average 32.86):
+    $ npx vitest run tests/unit/heic-decode.test.ts tests/unit/image-check.test.ts --testTimeout=30000
+     Test Files  2 passed (2)
+          Tests  20 passed (20)
+    exit=0
+  The new unit files (totp TC-031, mfa-limit TC-032, session-limit TC-033, mail-templates TC-034) passed in this run.
+
+----- environmental timeouts (not hidden, GOV-PRIN-010) -----
+
+Seen under machine load average about 26 to 35 (this machine, WSL2, while other sessions ran):
+  - tests/integration/case-access.test.ts "the 61st read of a link in an hour gets 429" (5 s default timeout). Controller diagnosis (no code change): it passes with --testTimeout=30000, its 60 sequential reads take about 6 s under that load; it fails the same way at BASE 950f85d (checked by the Task 7 implementer in a temporary detached worktree); the file is unchanged by this branch.
+  - tests/unit/heic-decode.test.ts and tests/unit/image-check.test.ts (5 s timeout): pass alone and with --testTimeout=30000 (above); unchanged by this branch.
+  - attachment-deletion "more than 500 queued paths" (once, passed alone) and, earlier, intake.test.ts (2 tests, Task 4) at 5 s.
+  - login.test "5 failures ... lock" failed once when its attempts straddled a fixed 15-minute window boundary (Task 4); passed on rerun.
+No test, timeout or threshold was changed to make these pass. They are recorded as environmental, not as passes: the final full run under normal load must show them green, or they become findings.
+
+----- reviews (task level; separate reviewer sessions, CQ-REVIEW-007) -----
+
+TASK-016: task review APPROVE, 0 Critical/Important, 7 Minor (1, 2, 4, 6 fixed in TASK-023; 3 kept: the plan is stricter; 5 confirmed by the owner with APR-007; 7 closed after npm ci).
+TASK-017: task review APPROVE; security pass CHANGES_REQUESTED (S1 setup window, S2 session cutoff, both Important) -> fixed in c2c0c9c -> APPROVE.
+TASK-018: task review APPROVE with the authorization security pass APPROVE.
+TASK-019: task review CHANGES_REQUESTED (A1 code-step message); security pass APPROVE with Important B1 (TOTP replay) -> fixed in e1d20cd -> APPROVE.
+TASK-020: task review APPROVE; session security pass APPROVE.
+TASK-021: task review APPROVE conditional on B-1; security pass CHANGES_REQUESTED (B-1 stale recovery link after a factor reset) -> fixed in 950f85d (with R31, R32) -> APPROVE.
+TASK-022: task review APPROVE; security pass APPROVE; 1 Important (orphan Auth user after a failed invite) -> fixed in 46bb7d9 -> APPROVE.
+TASK-023: not yet reviewed.
+Every task stays IN_REVIEW: the final whole-branch review and the final full run are pending.
+
+----- not run, and why -----
+
+- Nothing against the hosted Supabase project (pgTAP there needs the database password; applying migration 018 there needs the owner's go-ahead), Vercel or Brevo.
+- No browser check of the new pages (/cuenta/segundo-factor, /cuenta/enlace, /cuenta/contrasena, /cuenta/olvide, /equipo) or of the Turnstile widget and QR code.
+- TASK-023 ran npm run check once (assignment); integration and pgTAP were not re-run for a docs-only change.

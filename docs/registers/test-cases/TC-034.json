@@ -1,0 +1,26 @@
+{
+  "id": "TC-034",
+  "requirement_ids": [
+    "REQ-010",
+    "REQ-012"
+  ],
+  "scenario": "The invitation, password reset and factor-reset notice emails say what they are for, expire in one hour, carry only the account link and no email address, and escape their values",
+  "steps": [
+    "Run tests/unit/mail-templates.test.ts (npm test), the account email cases"
+  ],
+  "expected_result": "The invitation names the person, says what the link is for, that it expires in one hour and can be ignored; the reset says the code comes first, expires in one hour and can be ignored; the factor-reset notice has no link and says what to do next; no subject or text holds an email address; the HTML links only the account link, escaped, in the foundation layout; the name and the link are escaped",
+  "priority": "P2",
+  "type": "POSITIVE",
+  "automation": "AUTOMATED",
+  "level": "unit",
+  "result": "PASSED",
+  "run_id": "RUN-2026-12-01-01",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "local",
+      "description": "14 tests in the file passed (Task 6: 6 new failed before the templates, then passed); last confirmed in the TASK-023 run"
+    }
+  ]
+}

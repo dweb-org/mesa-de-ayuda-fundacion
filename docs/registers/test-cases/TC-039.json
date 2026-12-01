@@ -1,0 +1,25 @@
+{
+  "id": "TC-039",
+  "requirement_ids": [
+    "REQ-010"
+  ],
+  "scenario": "Invite links: sent by soporte with the token in the fragment, used only by the Continuar POST, once; then password, then authenticator; a password sign-in or a non-member cannot use the invite path",
+  "steps": [
+    "Run tests/integration/account-links.test.ts (npm run test:integration), describe blocks 'accountLink' and 'invite link', and fix-round case R31"
+  ],
+  "expected_result": "The link is /cuenta/enlace#t=…&tipo=… and never a query; an invite to a confirmed account is refused; a second invite to an unused one replaces it (old link dead); loading the page does not use the link and Continuar does, once; a malformed token or type is refused without Supabase; then a password of 12 or more characters, then the authenticator; setPassword at aal1 without the link's proof is refused and signed out; a password sign-in does not let a member without a factor set a password; a non-member who redeems a link is signed out with the same message; a resend to a confirmed user is a recovery link with the invitation wording and asks for the password first",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "security",
+  "result": "PASSED",
+  "run_id": "RUN-2026-12-01-01",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "local",
+      "description": "account-links.test.ts 21 tests passed (Task 6 fix round 2, 950f85d); passed in the full integration run at 46bb7d9"
+    }
+  ]
+}

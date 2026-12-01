@@ -1,0 +1,33 @@
+{
+  "id": "TC-035",
+  "requirement_ids": [
+    "REQ-009"
+  ],
+  "scenario": "Roles are enforced on the server: a lector may read and add internal notes without a status change only; an admin may do every action; aal1, removed and non-member callers are refused; staff see author names",
+  "steps": [
+    "Run tests/integration/staff-roles.test.ts (npm run test:integration) on the local stack"
+  ],
+  "expected_result": "staffCaller returns the user id and role of an aal2 member and null at aal1, for a removed member, a user without a staff row and no session; a lector's internal note without a status is stored with no mail; a lector's note with a status, reply, setStatus, reissueLink and deleteTicket get forbidden and change nothing; a lector sees the ticket's photos; an admin may do every action; aal1, removed and non-member callers get forbidden from every action; getTicket names the staff author through the caller's session (removed members included) and gives null for the requester and for a staff message without an author",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "authorization",
+  "role": "lector",
+  "security": {
+    "attack_scenario": "A lector calls a write action directly, skipping the hidden buttons",
+    "execution_method": "Core server functions called with a lector's aal2 session",
+    "expected_secure_behavior": "forbidden and nothing written",
+    "severity": "High",
+    "evidence_required": "test:integration output"
+  },
+  "result": "PASSED",
+  "run_id": "RUN-2026-12-01-01",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "local",
+      "description": "14 tests passed (Task 3: 9 of 14 failed before the change); passed in every later full integration run, last at 46bb7d9 (206 passed, the only failure the environmental case-access timeout)"
+    }
+  ]
+}

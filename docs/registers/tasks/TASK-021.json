@@ -6,7 +6,7 @@
   "priority": "P1",
   "complexity": "HIGH",
   "effort": "L",
-  "work_status": "NOT_STARTED",
+  "work_status": "IN_REVIEW",
   "proposed_solution": "mail-templates.ts gains inviteEmail, passwordResetEmail and factorResetNoticeEmail in the existing branded layout. New account-links.ts (accountLink builds ${APP_URL}/cuenta/enlace#t=<hashed_token>&tipo=invite|recovery; sendAccountLink uses the service role generateLink and the Brevo mailer) and account-actions.ts (redeemAccountLink calls verifyOtp only on POST; setPassword requires 12 to 1024 characters, an active member, and aal2 for a member who already has a verified factor; requestPasswordReset always returns 'Si el correo corresponde a una cuenta, te enviamos un enlace.' and mails only an active member with a verified factor, limited per email+IP and per IP). Pages /cuenta/enlace (reads the fragment on the client, only a 'Continuar' button, drops the fragment with history.replaceState), /cuenta/contrasena and /cuenta/olvide.",
   "acceptance_criteria": [
     "The three templates: subject and text contain no email address; the link appears in text and HTML, HTML-escaped; the copy says the link expires in one hour and can be ignored if unexpected",
@@ -43,5 +43,42 @@
     "tests/unit/mail-templates.test.ts",
     "tests/integration/account-links.test.ts"
   ],
-  "evidence": []
+  "evidence": [
+    {
+      "kind": "commit",
+      "ref": "357f251",
+      "environment": "source",
+      "description": "invite and password reset links"
+    },
+    {
+      "kind": "commit",
+      "ref": "fbf3d99",
+      "environment": "source",
+      "description": "per-email cap on reset requests (R28)"
+    },
+    {
+      "kind": "commit",
+      "ref": "950f85d",
+      "environment": "source",
+      "description": "stale links refused after reset (R30); reset marker (R32); template by purpose (R31)"
+    },
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "local",
+      "description": "Final round: account-links 21, mfa 13, login 16 passed; npm run test:integration 12 files, 185 passed; npm run check exit 0 (176 unit). Mutations of the R28, R30, R31 and R32 checks each failed a test"
+    },
+    {
+      "kind": "document",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "documentation",
+      "description": "Task review APPROVE conditional on B-1; security pass CHANGES_REQUESTED (B-1 Important: stale recovery link after factor reset); fixed in 950f85d, re-review APPROVE. Task-level review only; the final whole-branch review is still pending, so the task stays IN_REVIEW (not VERIFIED)"
+    }
+  ],
+  "author": "Claude implementer agent (Opus 5.5)",
+  "reviewers": [
+    "reviewer agent, separate session (task review)",
+    "security reviewer agent, separate session (CQ-REVIEW-004 pass)"
+  ],
+  "review_outcome": "APPROVE"
 }

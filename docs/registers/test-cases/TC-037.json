@@ -1,0 +1,25 @@
+{
+  "id": "TC-037",
+  "requirement_ids": [
+    "REQ-011"
+  ],
+  "scenario": "Sign-in with Turnstile and the two-factor step: Turnstile is checked first, the right password leads to the code step and still counts, removed members and members without a factor and a closed window get the generic message; the existing login limits still hold",
+  "steps": [
+    "Run tests/integration/login.test.ts (npm run test:integration) on the local stack, Turnstile mocked"
+  ],
+  "expected_result": "A missing or failed Turnstile check gets 'Correo o contraseña incorrectos.' before any limit or Supabase call; a right password redirects to /cuenta/segundo-factor, sets the login_pending cookie with its attributes, leaves is_staff false at aal1 and keeps the slots counted until the code; a removed member and a member with no authenticator and a closed window get the generic message and keep no session; every earlier limit case (5 per email+IP, 60 per email, 20 per IP, parallel attempts, success refunds) still passes with a full password and code sign-in",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "security",
+  "result": "PASSED",
+  "run_id": "RUN-2026-12-01-01",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "local",
+      "description": "16 tests passed (Task 6 fix round 2, 950f85d); passed in the full integration run at 46bb7d9"
+    }
+  ]
+}

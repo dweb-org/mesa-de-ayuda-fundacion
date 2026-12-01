@@ -6,7 +6,7 @@
   "priority": "P1",
   "complexity": "HIGH",
   "effort": "M",
-  "work_status": "NOT_STARTED",
+  "work_status": "IN_REVIEW",
   "proposed_solution": "Migration supabase/migrations/20261201000018_staff_accounts.sql: columns role (text not null, check admin/lector, no default), display_name (text not null, 1-80 characters), invited_at, removed_at, mfa_setup_until, sessions_valid_after (timestamptz, nullable); the existing row set to admin with the placeholder display name __OWNER_NAME__ (replaced by the owner when applying) and mfa_setup_until now() + 72 hours; FK staff_user_id_fkey replaced with on delete restrict; is_staff() true only for an active row (removed_at is null) at auth.jwt()->>'aal' = 'aal2'; new staff_role() and staff_member_status() (jsonb member, has_factor, setup_open); grant select (user_id, display_name, role) on public.staff to authenticated with policy staff_staff_select using is_staff(); staff_audit with RLS on, service role only. supabase/config.toml [auth.mfa.totp] enroll_enabled and verify_enabled true. signIn's membership check switches from is_staff() to staff_member_status().member, keeping the /inbox redirect (Task 4 adds the two-factor redirect). Every pgTAP file that inserts into public.staff or sets staff jwt claims is updated (rls, attachments, staff_rpc, attachment_rpc, storage_deletions): staff inserts state role and display_name, claims carry aal2. Test helpers totpCode (RFC 6238) and staffSession (creates, signs in, enrolls and verifies TOTP, returns an aal2 client) replace the integration fixtures' staff helpers.",
   "acceptance_criteria": [
     "staff.role has no default and its check rejects 'owner' (23514)",
@@ -48,5 +48,36 @@
     "supabase/tests/staff_accounts.test.sql",
     "tests/unit/totp.test.ts"
   ],
-  "evidence": []
+  "evidence": [
+    {
+      "kind": "commit",
+      "ref": "79a9438",
+      "environment": "source",
+      "description": "migration 018, local TOTP, fixtures at aal2"
+    },
+    {
+      "kind": "commit",
+      "ref": "c2c0c9c",
+      "environment": "source",
+      "description": "fix round 1: setup window (S1) and session cutoff (S2) enforced in is_staff()"
+    },
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "local",
+      "description": "Fix round 1: supabase test db 15 files, 253 tests PASS; npm run test:integration 8 files, 123 passed; npm run check exit 0 (148 unit tests). RED first: 12 of 37 staff_accounts assertions failed against the earlier migration. pgTAP later re-run with the whole migration: 298 tests PASS at f398c18"
+    },
+    {
+      "kind": "document",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "documentation",
+      "description": "Task review APPROVE (0 Critical/Important, 7 Minor); security pass CHANGES_REQUESTED (S1, S2 Important), fixed in c2c0c9c, re-review APPROVE. Migration amended under APR-008 (staff_team_action, TASK-022). Task-level review only; the final whole-branch review is still pending, so the task stays IN_REVIEW (not VERIFIED)"
+    }
+  ],
+  "author": "Claude implementer agent (Opus 5.5)",
+  "reviewers": [
+    "reviewer agent, separate session (task review)",
+    "security reviewer agent, separate session (CQ-REVIEW-004 pass)"
+  ],
+  "review_outcome": "APPROVE"
 }

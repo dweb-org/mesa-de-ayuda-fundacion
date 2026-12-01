@@ -6,7 +6,7 @@
   "priority": "P1",
   "complexity": "MEDIUM",
   "effort": "M",
-  "work_status": "NOT_STARTED",
+  "work_status": "IN_REVIEW",
   "proposed_solution": "New src/server/session-limit.ts: cookie staff_session_limit (httpOnly, SameSite=Lax, Secure in production, path /, maxAge 43200) holding userId, loginAt and lastAt, signed with HMAC-SHA256 under sessionLimitSecret() (SESSION_LIMIT_SECRET, 32+ characters, server only), compared with timingSafeEqual; limits idle 1800 s and absolute 43200 s. staffCaller returns null when the cookie is missing, bad, idle, too old or signed for another user, or when loginAt is before sessions_valid_after (read with the service role); pages then sign out this browser (scope local) and redirect to /login?motivo=sesion. onAal2 sets the cookie; signOut clears it; the proxy re-signs it on staff requests and its matcher adds /equipo; staffCaller re-signs on success. SESSION_LIMIT_SECRET added to .env.example.",
   "acceptance_criteria": [
     "readSessionLimit: a fresh value is ok; lastAt 1801 s ago is idle; loginAt 43201 s ago with a recent lastAt is max; one changed character or a value signed for another user is bad; undefined is missing; malformed base64 or JSON is bad without throwing",
@@ -39,5 +39,36 @@
     "tests/unit/session-limit.test.ts",
     "tests/integration/session-limit.test.ts"
   ],
-  "evidence": []
+  "evidence": [
+    {
+      "kind": "commit",
+      "ref": "661f0ff",
+      "environment": "source",
+      "description": "30-minute idle and 12-hour session limits"
+    },
+    {
+      "kind": "commit",
+      "ref": "1aa3e13",
+      "environment": "source",
+      "description": "fix: code step needs fresh password proof (R24); limit failure signs out (R25)"
+    },
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "local",
+      "description": "session-limit unit 12 passed; session-limit integration 10 passed; mfa, login, staff-roles, session-limit 53 passed; npm run check exit 0 (170 unit); npm run test:integration 11 files, 164 passed"
+    },
+    {
+      "kind": "document",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "documentation",
+      "description": "Task review APPROVE; session security pass APPROVE; 0 Critical/Important. Task-level review only; the final whole-branch review is still pending, so the task stays IN_REVIEW (not VERIFIED)"
+    }
+  ],
+  "author": "Claude implementer agent (Opus 5.5)",
+  "reviewers": [
+    "reviewer agent, separate session (task review)",
+    "security reviewer agent, separate session (CQ-REVIEW-004 pass)"
+  ],
+  "review_outcome": "APPROVE"
 }

@@ -6,7 +6,7 @@
   "priority": "P1",
   "complexity": "MEDIUM",
   "effort": "M",
-  "work_status": "NOT_STARTED",
+  "work_status": "IN_REVIEW",
   "proposed_solution": "staffUserId in src/server/staff.ts becomes staffCaller(session) returning { userId, role } or null (one getUser, one staff_role rpc); the role rules of spec 5.2 are checked at the top of each function; requireStaffSession returns { session, role } and requireAdminSession redirects a lector to /inbox. getTicket adds author_name from staff.display_name. The ticket page shows author_name ?? 'Equipo', renders a notes-only composer for a lector and omits StatusSelect, ReissueLinkButton and DeleteTicketButton; StaffShell shows the Equipo link only for admin. api-contract.md and interface-spec.md updated.",
   "acceptance_criteria": [
     "A lector: staffReply internal without newStatus succeeds; staffReply internal with newStatus, staffReply as a reply, setStatus, reissueLink and deleteTicket return forbidden and change nothing; attachmentUrls is not forbidden",
@@ -41,5 +41,29 @@
     "tests/integration/staff-roles.test.ts",
     "tests/integration/staff-actions.test.ts"
   ],
-  "evidence": []
+  "evidence": [
+    {
+      "kind": "commit",
+      "ref": "1796959",
+      "environment": "source",
+      "description": "admin and lector roles"
+    },
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "local",
+      "description": "staff-roles.test.ts 14 passed (9 of 14 failed before the change); npm run check exit 0 (148 unit); npm run test:integration 9 files, 137 passed"
+    },
+    {
+      "kind": "document",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "documentation",
+      "description": "Task review APPROVE, with the authorization security pass APPROVE in the same review; Minors deferred. Task-level review only; the final whole-branch review is still pending, so the task stays IN_REVIEW (not VERIFIED)"
+    }
+  ],
+  "author": "Claude implementer agent (Sonnet 5.5)",
+  "reviewers": [
+    "reviewer agent, separate session (task review)"
+  ],
+  "review_outcome": "APPROVE"
 }

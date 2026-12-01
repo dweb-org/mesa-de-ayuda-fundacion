@@ -6,7 +6,7 @@
   "priority": "P1",
   "complexity": "LOW",
   "effort": "S",
-  "work_status": "NOT_STARTED",
+  "work_status": "IN_REVIEW",
   "proposed_solution": "ADR-0003 (two roles on public.staff; TOTP required for every staff session through is_staff() at aal2; app-enforced session limits; supersedes ADR-014 §11 of the FUNDACION repository). REQ-009 to REQ-013, one per area of spec 5.2, 5.3 and 5.5. Threat model: second factor and login CAPTCHA moved from deferred to planned; rows for invite and reset links, the role check, the session cookie, the setup-window residual risk and Equipo actions; the rule never to delete a staff user in the dashboard. Task records TASK-016 to TASK-023. No code, migration or config change.",
   "acceptance_criteria": [
     "ADR-0003 exists in the format of ADR-0001/0002, states it supersedes ADR-014 §11 (FUNDACION repo), and lists approach A of the spec and Supabase session timeouts as alternatives",
@@ -29,7 +29,8 @@
     "docs/registers/tasks/TASK-021.json",
     "docs/registers/tasks/TASK-022.json",
     "docs/registers/tasks/TASK-023.json",
-    "docs/security/threat-model.md"
+    "docs/security/threat-model.md",
+    "docs/registers/decisions-log.md"
   ],
   "approval_id": "APR-007",
   "requirement_ids": [
@@ -44,5 +45,35 @@
     "JSON schema validation of the new records",
     "npm run check"
   ],
-  "evidence": []
+  "evidence": [
+    {
+      "kind": "commit",
+      "ref": "e8ca635",
+      "environment": "source",
+      "description": "ADR-0003, REQ-009 to REQ-013, TASK-016 to TASK-023, threat model v0.6"
+    },
+    {
+      "kind": "commit",
+      "ref": "04cba96",
+      "environment": "source",
+      "description": "decisions-log.md line for ADR-0003"
+    },
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "local",
+      "description": "JSON schema validation: REQ-009 to REQ-013 and TASK-016 to TASK-023 valid (jsonschema, harness kb/06-schemas); npm run check exit 1 at first (worktree had no node_modules), exit 0 after npm ci (controller run, check-task1.log)"
+    },
+    {
+      "kind": "document",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "documentation",
+      "description": "Task review: spec compliant, APPROVE, 0 Critical/Important, 7 Minor; Minors 1, 2, 4, 6 fixed in TASK-023 (affected_files, ADR heading citation, REQ-012 limits, ASVS V7 wording). Task-level review only; the final whole-branch review is still pending, so the task stays IN_REVIEW (not VERIFIED)"
+    }
+  ],
+  "author": "Claude implementer agent (Sonnet 5.5)",
+  "reviewers": [
+    "reviewer agent, separate session (task review)"
+  ],
+  "review_outcome": "APPROVE"
 }

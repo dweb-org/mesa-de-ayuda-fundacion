@@ -1,0 +1,34 @@
+{
+  "id": "TC-029",
+  "requirement_ids": [
+    "REQ-009",
+    "REQ-011",
+    "REQ-013"
+  ],
+  "scenario": "The database staff check: is_staff() and staff_role() need an active row, an aal2 session, a verified factor set up inside the 72-hour setup window and a session created at or after sessions_valid_after; staff_member_status() routes the login steps; only user_id, display_name and role are readable by staff",
+  "steps": [
+    "Run supabase/tests/staff_accounts.test.sql (npx supabase@3.1.0 test db) on the local stack after npx supabase@3.1.0 db reset"
+  ],
+  "expected_result": "41 assertions pass: role is admin or lector with no default and an empty display_name is refused; deleting a staff member's auth user is refused (on delete restrict); is_staff() is false at aal1, for a removed member, for a factor created before the window opened or after it closed, for a null window, for a session created before sessions_valid_after, and for a missing, malformed, unknown or other user's session_id (never an error), and true inside the window with a live session; staff_role() is null whenever is_staff() is false; has_factor counts only an in-window verified factor (ruling R20); select * on staff is refused and a non-member reads no staff row; anon cannot execute the three functions; service_role can insert into staff_audit",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "database",
+  "security": {
+    "attack_scenario": "A password-only (aal1) session, a removed member, a factor enrolled directly against Supabase Auth outside the setup window, or an aal2 token issued before a factor reset or removal reads staff data through PostgREST",
+    "execution_method": "pgTAP with request.jwt.claims set per case and rows in auth.mfa_factors and auth.sessions",
+    "expected_secure_behavior": "is_staff() is false and RLS returns no rows",
+    "severity": "High",
+    "evidence_required": "supabase test db output"
+  },
+  "result": "PASSED",
+  "run_id": "RUN-2026-12-01-01",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "local",
+      "description": "Latest run at f398c18 (Task 7): npx supabase@3.1.0 test db: 16 files, 298 tests, PASS, staff_accounts.test.sql included (41). No SQL changed after f398c18"
+    }
+  ]
+}
