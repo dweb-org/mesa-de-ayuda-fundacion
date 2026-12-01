@@ -13,9 +13,14 @@ import { staffReply } from "@/server/staff-actions";
 
 type Mode = "reply" | "note";
 
-/** Reply or internal note, 1–5000 characters. On failure the text stays. */
-export function Composer({ number }: { number: string }) {
-  const [mode, setMode] = useState<Mode>("reply");
+/**
+ * Reply or internal note, 1–5000 characters. On failure the text stays.
+ * Without canReply (a lector) it offers internal notes only, with no status;
+ * the server refuses anything else from a lector anyway.
+ */
+export function Composer({ number, canReply }: { number: string; canReply: boolean }) {
+  const [chosen, setMode] = useState<Mode>("reply");
+  const mode: Mode = canReply ? chosen : "note";
   const [texts, setTexts] = useState<Record<Mode, string>>({ reply: "", note: "" });
   const [status, setStatus] = useState<TicketStatus>("waiting_on_requester");
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
@@ -84,33 +89,37 @@ export function Composer({ number }: { number: string }) {
           }}
           className="flex flex-col gap-4"
         >
-          <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)}>
-            <TabsList>
-              <TabsTrigger value="reply">Respuesta</TabsTrigger>
-              <TabsTrigger value="note">Nota interna</TabsTrigger>
-            </TabsList>
-            <TabsContent value="reply" className="flex flex-col gap-4 pt-2">
-              {field("reply", "Respuesta para la persona")}
-              <div className="flex flex-col gap-2 sm:w-72">
-                <Label htmlFor="composer-status">Enviar y dejar en…</Label>
-                <Select value={status} onValueChange={(v) => setStatus(v as TicketStatus)}>
-                  <SelectTrigger id="composer-status" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {TICKET_STATUSES.map((s) => (
-                      <SelectItem key={s} value={s}>
-                        {STATUS_LABELS[s]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </TabsContent>
-            <TabsContent value="note" className="flex flex-col gap-4 pt-2">
-              {field("note", "Nota interna (la persona no la ve)")}
-            </TabsContent>
-          </Tabs>
+          {canReply ? (
+            <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)}>
+              <TabsList>
+                <TabsTrigger value="reply">Respuesta</TabsTrigger>
+                <TabsTrigger value="note">Nota interna</TabsTrigger>
+              </TabsList>
+              <TabsContent value="reply" className="flex flex-col gap-4 pt-2">
+                {field("reply", "Respuesta para la persona")}
+                <div className="flex flex-col gap-2 sm:w-72">
+                  <Label htmlFor="composer-status">Enviar y dejar en…</Label>
+                  <Select value={status} onValueChange={(v) => setStatus(v as TicketStatus)}>
+                    <SelectTrigger id="composer-status" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TICKET_STATUSES.map((s) => (
+                        <SelectItem key={s} value={s}>
+                          {STATUS_LABELS[s]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </TabsContent>
+              <TabsContent value="note" className="flex flex-col gap-4 pt-2">
+                {field("note", "Nota interna (la persona no la ve)")}
+              </TabsContent>
+            </Tabs>
+          ) : (
+            field("note", "Nota interna (la persona no la ve)")
+          )}
           <div className="flex flex-wrap items-center gap-3">
             <Button type="submit" size="lg" disabled={pending || empty || tooLong}>
               {pending ? "Enviando…" : mode === "note" ? "Guardar nota" : "Enviar"}

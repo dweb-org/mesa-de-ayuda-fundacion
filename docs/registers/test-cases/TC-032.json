@@ -1,0 +1,25 @@
+{
+  "id": "TC-032",
+  "requirement_ids": [
+    "REQ-011"
+  ],
+  "scenario": "The code-limit and single-use keys and the signed login_pending proof are built and checked safely",
+  "steps": [
+    "Run tests/unit/mfa-limit.test.ts (npm test)"
+  ],
+  "expected_result": "MFA_LIMIT is 5 per 900 s; mfaKey is login:mfa: plus an HMAC-SHA256 under LOGIN_LIMIT_SECRET and throws without the secret; mfaUsedKey is login:mfa-used: plus an HMAC of the domain-separated user id and code, kept 90 s, and differs per code, per user, from the failure key and with the secret; login_pending round-trips within 10 minutes, is refused after 10 minutes, when altered, under another secret, malformed or carrying keys that are not login failure keys, and returns null without a secret instead of throwing",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "unit",
+  "result": "PASSED",
+  "run_id": "RUN-2026-12-01-01",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "local",
+      "description": "10 tests passed (Task 4 fix round 1); passed in later npm run check runs, last confirmed in the TASK-023 run"
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+{
+  "id": "TASK-019",
+  "title": "Two-factor sign-in and Turnstile on login",
+  "objective": "Plan docs/superpowers/plans/2026-11-30-staff-accounts.md, Task 4: require a TOTP code for every staff sign-in, with authenticator setup inside the setup window, a limit on failed codes, and Turnstile on the login form",
+  "type": "FEATURE",
+  "priority": "P1",
+  "complexity": "HIGH",
+  "effort": "L",
+  "work_status": "IN_REVIEW",
+  "proposed_solution": "signIn checks Turnstile first (cf-turnstile-response), then the existing limits and password, then staff_member_status(), and redirects an active member to /cuenta/segundo-factor; the reserved login keys are kept for the refund in an httpOnly cookie login_pending signed under LOGIN_LIMIT_SECRET (10-minute expiry). New mfa-actions.ts (startFactorSetup, confirmFactor, verifyCode with optional siguiente=contrasena, onAal2 refunding the login slots) and mfa-limit.ts (mfaKey, 5 failed codes per 15 minutes per user). New /cuenta/segundo-factor page (setup with QR and text secret, or code entry). Shared TurnstileWidget component (CaseView not changed). Proxy matcher adds /cuenta/:path*. CSP confirmed to allow challenges.cloudflare.com on /login and /cuenta/*. Login form links to /cuenta/olvide. The auth-actions.ts comment citing ADR-014 §11 is updated to ADR-0003.",
+  "acceptance_criteria": [
+    "A missing or failed Turnstile token gets the generic message, signInWithPassword is not called and no limit bucket is hit",
+    "A correct password of an active member redirects to /cuenta/segundo-factor (not /inbox) and the failure slots are still counted; a removed member gets the generic message and is signed out",
+    "At aal1 without a factor and with the setup window open, startFactorSetup returns a qrSvg starting <svg and confirmFactor with a right code redirects to /inbox at aal2 with the login slots refunded; with the window closed startFactorSetup returns forbidden",
+    "With a factor, verifyCode with a right code redirects to /inbox; after 5 wrong codes within 15 minutes a right code is refused with the generic message; a non-member at aal1 gets forbidden",
+    "npm run test:integration, npm test and npm run check pass"
+  ],
+  "affected_files": [
+    "src/server/auth-actions.ts",
+    "src/app/(staff)/login/login-form.tsx",
+    "src/proxy.ts",
+    "src/components/turnstile-widget.tsx",
+    "src/server/mfa-actions.ts",
+    "src/server/mfa-limit.ts",
+    "src/app/(staff)/cuenta/segundo-factor/page.tsx",
+    "src/app/(staff)/cuenta/segundo-factor/factor-form.tsx",
+    "tests/integration/login.test.ts",
+    "tests/integration/mfa.test.ts",
+    "tests/unit/mfa-limit.test.ts",
+    "docs/design/api-contract.md"
+  ],
+  "approval_id": "APR-007",
+  "design_approval_id": "APR-007",
+  "requirement_ids": [
+    "REQ-011"
+  ],
+  "depends_on": [
+    "TASK-017",
+    "TASK-018"
+  ],
+  "tests": [
+    "tests/integration/login.test.ts",
+    "tests/integration/mfa.test.ts",
+    "tests/unit/mfa-limit.test.ts"
+  ],
+  "evidence": [
+    {
+      "kind": "commit",
+      "ref": "b02104e",
+      "environment": "source",
+      "description": "TOTP sign-in and Turnstile on login"
+    },
+    {
+      "kind": "commit",
+      "ref": "e1d20cd",
+      "environment": "source",
+      "description": "fix round 1: single-use TOTP codes (R23); code-step message (R22)"
+    },
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "local",
+      "description": "Fix round 1: mfa-limit unit 10 passed; mfa + login 29 passed; npm run test:integration 10 files, 154 passed; npm run check exit 0 on rerun (first run: heic-decode 5 s timeout, environmental); pgTAP 257 PASS (b02104e). Later runs: mfa 13, login 16 passed (950f85d)"
+    },
+    {
+      "kind": "document",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "documentation",
+      "description": "Task review CHANGES_REQUESTED (A1 code-step message), security pass APPROVE with Important B1 (TOTP replay); both fixed in e1d20cd, re-review APPROVE. Task-level review only; the final whole-branch review is still pending, so the task stays IN_REVIEW (not VERIFIED)"
+    }
+  ],
+  "author": "Claude implementer agent (Opus 5.5)",
+  "reviewers": [
+    "reviewer agent, separate session (task review)",
+    "security reviewer agent, separate session (CQ-REVIEW-004 pass)"
+  ],
+  "review_outcome": "APPROVE"
+}

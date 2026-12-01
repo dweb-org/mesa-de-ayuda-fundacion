@@ -66,6 +66,15 @@ export function loginLimitSecret(): string {
   return z.string().min(32).parse(process.env.LOGIN_LIMIT_SECRET);
 }
 
+/**
+ * Server secret for the HMAC of the staff session-limit cookie
+ * (session-limit.ts). Throws when missing or shorter than 32 characters, so
+ * no cookie is signed or accepted without it (staff access fails closed).
+ */
+export function sessionLimitSecret(): string {
+  return z.string().min(32).parse(process.env.SESSION_LIMIT_SECRET);
+}
+
 /** The Turnstile secret, or null when it is not configured (every check then fails). */
 export function turnstileSecret(): string | null {
   const value = process.env.TURNSTILE_SECRET;

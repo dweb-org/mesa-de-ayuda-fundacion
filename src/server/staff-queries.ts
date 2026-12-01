@@ -100,6 +100,8 @@ export type TicketDetail = {
   messages: {
     id: string;
     author: "staff" | "requester";
+    /** The staff author's display name (removed members included); null for requester messages and staff messages without an author. */
+    author_name: string | null;
     body: string;
     internal: boolean;
     created_at: string;
@@ -115,7 +117,8 @@ type AttachmentRow = TicketAttachment & { status: string; created_at: string };
 /**
  * The ticket and its thread, oldest message first, each message with its
  * ready images (through RLS: the staff select policy on attachments; none
- * while ATTACHMENTS_ENABLED is off); null when it does not exist.
+ * while ATTACHMENTS_ENABLED is off) and its staff author's name (through RLS:
+ * the staff select policy on staff); null when it does not exist.
  */
 export async function getTicket(session: SupabaseClient, number: string): Promise<TicketDetail | null> {
   if (!TICKET_NUMBER.test(number)) return null;
@@ -124,7 +127,7 @@ export async function getTicket(session: SupabaseClient, number: string): Promis
     .select(
       "number, subject, status, source, sender_kind, sender_ref, category, contact_name, contact_email, " +
         "created_at, last_activity_at, resolved_at, closed_at, notify_failed_at, " +
-        "messages (id, author, body, internal, created_at, attachments (id, width, height, status, created_at))",
+        "messages (id, author, staff_user_id, body, internal, created_at, attachments (id, width, height, status, created_at))",
     )
     .eq("number", number)
     .order("created_at", { referencedTable: "messages", ascending: true })
@@ -132,13 +135,18 @@ export async function getTicket(session: SupabaseClient, number: string): Promis
   if (error) throw new Error(`ticket read failed: ${error.code}`);
   if (!data) return null;
   const ticket = data as unknown as Omit<TicketDetail, "messages"> & {
-    messages: (Omit<TicketDetail["messages"][number], "attachments"> & { attachments: AttachmentRow[] | null })[];
+    messages: (Omit<TicketDetail["messages"][number], "attachments" | "author_name"> & {
+      staff_user_id: string | null;
+      attachments: AttachmentRow[] | null;
+    })[];
   };
+  const names = await staffNames(session);
   const enabled = attachmentsEnabled();
   return {
     ...ticket,
-    messages: ticket.messages.map(({ attachments, ...m }) => ({
+    messages: ticket.messages.map(({ attachments, staff_user_id, ...m }) => ({
       ...m,
+      author_name: staff_user_id ? (names.get(staff_user_id) ?? null) : null,
       attachments: enabled
         ? (attachments ?? [])
             .filter((a) => a.status === "ready")
@@ -147,4 +155,11 @@ export async function getTicket(session: SupabaseClient, number: string): Promis
         : [],
     })),
   };
+}
+
+/** Display names of every staff member, removed ones included, by user id. */
+async function staffNames(session: SupabaseClient): Promise<Map<string, string>> {
+  const { data, error } = await session.from("staff").select("user_id, display_name");
+  if (error) throw new Error(`staff names read failed: ${error.code}`);
+  return new Map((data ?? []).map((r: { user_id: string; display_name: string }) => [r.user_id, r.display_name]));
 }

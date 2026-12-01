@@ -1,23 +1,39 @@
 import "server-only";
 // Staff operations. Each takes the caller's own Supabase session client,
-// checks it with is_staff() through that session, validates its input, and
-// only then writes with the service role. The server actions in
+// checks it and its role with staffCaller() through that session (spec §5.2:
+// a lector may read and add notes only; §5.5: within the session limits),
+// validates its input, and only then writes with the service role. The
+// server actions in
 // staff-actions.ts pass the request's session; tests pass a signed-in client.
 // Logs name only the ticket number (rule 7).
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { STAFF_BODY_MAX, TICKET_NUMBER, TICKET_STATUSES } from "@/lib/ticket-labels";
 import { drainStorageDeletions } from "./attachment-cleanup";
 import { signedViewUrls } from "./attachment-storage";
 import { appUrl, attachmentsEnabled, mailSendBudgetMs } from "./env";
+import { safeErrorCode } from "./log-codes";
 import { sendMail } from "./mail";
+import { endSession } from "./mfa-limit";
 import { withinBudget } from "./mail-budget";
 import { caseCreatedEmail, staffReplyEmail } from "./mail-templates";
+import { nowSeconds, readSessionLimit, SESSION_COOKIE, SESSION_COOKIE_ATTRIBUTES, signSessionLimit } from "./session-limit";
 import { statusAfterStaffReply, type TicketStatus } from "./status";
 import { getSupabaseAdmin } from "./supabase-admin";
 import { newCaseToken } from "./tokens";
 
-export type ActionError = "forbidden" | "invalid" | "not_found" | "failed";
+export type ActionError =
+  | "forbidden"
+  | "invalid"
+  | "not_found"
+  | "failed"
+  // Equipo (team.ts): the email already has an account, the last active admin, the caller themselves,
+  // a failed invite whose Auth user could not be removed again (R35).
+  | "exists"
+  | "last_admin"
+  | "self"
+  | "orphan";
 export type ActionResult<T extends object = object> = ({ ok: true } & T) | { ok: false; error: ActionError };
 
 const Number_ = z.string().regex(TICKET_NUMBER);
@@ -34,13 +50,113 @@ const ReplyInput = z.object({
   newStatus: Status.optional(),
 });
 
-/** The staff user's id, or null when the session is missing or not in `staff`. */
-export async function staffUserId(session: SupabaseClient): Promise<string | null> {
+export type StaffRole = "admin" | "lector";
+
+/**
+ * The caller's user id and role by membership only, or null when the session
+ * is missing or the caller is not active staff at aal2 (staff_role() is null
+ * unless is_staff()). It does not check the session limits: only the
+ * two-factor step uses it, before the session-limit cookie exists. Fails
+ * closed on any error.
+ */
+export async function staffMember(session: SupabaseClient): Promise<{ userId: string; role: StaffRole } | null> {
   const { data, error } = await session.auth.getUser();
   if (error || !data.user) return null;
-  const { data: isStaff, error: rpcError } = await session.rpc("is_staff");
-  if (rpcError || isStaff !== true) return null;
-  return data.user.id;
+  const { data: role, error: rpcError } = await session.rpc("staff_role");
+  if (rpcError || (role !== "admin" && role !== "lector")) return null;
+  return { userId: data.user.id, role };
+}
+
+/**
+ * A staff check with the reason for a refusal: `expired` when the caller is
+ * active staff but the session limits (spec §5.5) refused this browser's
+ * session (already signed out), so a page says why.
+ */
+export type StaffAccess = { ok: true; userId: string; role: StaffRole } | { ok: false; expired: boolean };
+
+/**
+ * True when a login at `loginAt` (Unix seconds) is not before the member's
+ * sessions_valid_after. Read with the service role: the column is not
+ * granted to `authenticated`. is_staff() enforces the same cutoff in the
+ * database; this is defence in depth. Throws when the lookup fails.
+ */
+async function loggedInAfterCutoff(userId: string, loginAt: number): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("staff")
+    .select("sessions_valid_after")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw new Error(`staff lookup failed: ${error.code}`);
+  if (!data) return false;
+  const cutoff = data.sessions_valid_after as string | null;
+  if (cutoff === null) return true;
+  const cutoffMs = Date.parse(cutoff);
+  return Number.isFinite(cutoffMs) && loginAt * 1000 >= cutoffMs;
+}
+
+/**
+ * Membership (staffMember) and then the session limits: this browser's
+ * signed staff_session_limit cookie must name the caller, be active in the
+ * last 30 minutes, be under 12 hours old, and carry a login time not before
+ * sessions_valid_after. A missing cookie counts as expired. When the limits
+ * refuse an active member, this browser's Supabase session is signed out
+ * (scope "local", spec §5.5, ruling R25) and the cookie cleared, best effort
+ * (clearing is a no-op while a Server Component renders). On success the
+ * cookie is re-signed with a new last-activity time where cookies can be set
+ * (a server action); while a Server Component renders that is a no-op (the
+ * proxy re-signs on page requests). Fails closed on any error.
+ */
+export async function staffAccess(session: SupabaseClient): Promise<StaffAccess> {
+  const member = await staffMember(session);
+  if (!member) return { ok: false, expired: false };
+  const now = nowSeconds();
+  let store: Awaited<ReturnType<typeof cookies>>;
+  try {
+    store = await cookies();
+  } catch {
+    return { ok: false, expired: false };
+  }
+  const expire = async (): Promise<StaffAccess> => {
+    await endSession(session);
+    try {
+      store.set(SESSION_COOKIE, "", { ...SESSION_COOKIE_ATTRIBUTES, maxAge: 0 });
+    } catch {
+      // Server Components cannot set cookies; the next sign-in replaces it.
+    }
+    return { ok: false, expired: true };
+  };
+  const check = readSessionLimit(store.get(SESSION_COOKIE)?.value, member.userId, now);
+  if (!check.ok) return expire();
+  try {
+    if (!(await loggedInAfterCutoff(member.userId, check.loginAt))) return expire();
+  } catch (error) {
+    console.error(`staff: session cutoff check failed [${safeErrorCode(error)}]`);
+    return { ok: false, expired: false };
+  }
+  try {
+    store.set(SESSION_COOKIE, signSessionLimit({ userId: member.userId, loginAt: check.loginAt, lastAt: now }), {
+      ...SESSION_COOKIE_ATTRIBUTES,
+    });
+  } catch {
+    // Server Components cannot set cookies; the proxy re-signs on page requests.
+  }
+  return { ok: true, ...member };
+}
+
+/**
+ * The caller's user id and role, or null when the session is missing, the
+ * caller is not active staff at aal2, or the session limits refuse it
+ * (staffAccess). Fails closed on any error.
+ */
+export async function staffCaller(session: SupabaseClient): Promise<{ userId: string; role: StaffRole } | null> {
+  const access = await staffAccess(session);
+  return access.ok ? { userId: access.userId, role: access.role } : null;
+}
+
+/** The admin's user id, or null for anyone else (a lector included). */
+async function adminUserId(session: SupabaseClient): Promise<string | null> {
+  const caller = await staffCaller(session);
+  return caller?.role === "admin" ? caller.userId : null;
 }
 
 const forbidden = { ok: false, error: "forbidden" } as const;
@@ -89,8 +205,11 @@ export async function staffReply(
   internal: boolean,
   newStatus?: TicketStatus,
 ): Promise<ActionResult<{ mailed: boolean }>> {
-  const userId = await staffUserId(session);
-  if (!userId) return forbidden;
+  const caller = await staffCaller(session);
+  if (!caller) return forbidden;
+  // A lector may add an internal note that leaves the status alone, nothing else.
+  if (caller.role !== "admin" && (internal !== true || newStatus !== undefined)) return forbidden;
+  const userId = caller.userId;
   const input = ReplyInput.safeParse({ number, body, internal, newStatus });
   if (!input.success) return invalid;
 
@@ -125,7 +244,7 @@ export async function staffReply(
 }
 
 export async function setStatus(session: SupabaseClient, number: string, status: TicketStatus): Promise<ActionResult> {
-  const userId = await staffUserId(session);
+  const userId = await adminUserId(session);
   if (!userId) return forbidden;
   const input = z.object({ number: Number_, status: Status }).safeParse({ number, status });
   if (!input.success) return invalid;
@@ -148,7 +267,7 @@ export async function setStatus(session: SupabaseClient, number: string, status:
  * email is sent, so a failure, a timeout or a crash leaves it set.
  */
 export async function reissueLink(session: SupabaseClient, number: string): Promise<ActionResult<{ mailed: boolean }>> {
-  const userId = await staffUserId(session);
+  const userId = await adminUserId(session);
   if (!userId) return forbidden;
   const input = Number_.safeParse(number);
   if (!input.success) return invalid;
@@ -171,7 +290,7 @@ export async function reissueLink(session: SupabaseClient, number: string): Prom
 }
 
 export async function deleteTicket(session: SupabaseClient, number: string): Promise<ActionResult> {
-  const userId = await staffUserId(session);
+  const userId = await adminUserId(session);
   if (!userId) return forbidden;
   const input = Number_.safeParse(number);
   if (!input.success) return invalid;
@@ -199,15 +318,14 @@ export async function deleteTicket(session: SupabaseClient, number: string): Pro
  * attachment id, made for this request only (never cached; SEC-NEXT-006).
  * The rows are read through the caller's session (RLS: staff select policy);
  * only the signing uses the service role, because the bucket has no policies.
- * forbidden without staff; not_found while ATTACHMENTS_ENABLED is off and for
+ * Both roles may call it. forbidden without staff; not_found while ATTACHMENTS_ENABLED is off and for
  * an unknown or malformed number. Read-only: no refresh.
  */
 export async function attachmentUrls(
   session: SupabaseClient,
   number: string,
 ): Promise<ActionResult<{ urls: Record<string, string> }>> {
-  const userId = await staffUserId(session);
-  if (!userId) return forbidden;
+  if (!(await staffCaller(session))) return forbidden;
   if (!attachmentsEnabled()) return notFound;
   const input = Number_.safeParse(number);
   if (!input.success) return notFound;

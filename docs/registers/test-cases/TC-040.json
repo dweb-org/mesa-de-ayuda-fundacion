@@ -1,0 +1,32 @@
+{
+  "id": "TC-040",
+  "requirement_ids": [
+    "REQ-012"
+  ],
+  "scenario": "Forgot password: always the same answer, limited per email+IP (5/15 min), per IP (20/15 min) and per email (3/hour), a mail only for an active member with an in-window verified factor; the reset needs the code before the new password and cannot be reused or used after a factor reset",
+  "steps": [
+    "Run tests/integration/account-links.test.ts (npm run test:integration), describe blocks 'forgot password' and 'password reset link', and fix-round cases R30 and R32"
+  ],
+  "expected_result": "The same message for everyone, and a mail only for an active member with a verified factor; a failed Turnstile or malformed email counts nothing and sends nothing; each request counts per email+IP and per IP; after 5 per email+IP, 3 per email in an hour from any IP (R28) or 20 per IP, the same message and no mail; the reset needs the two-factor code before the new password, after which the old password and other sessions stop working; the same link does not work twice; a link issued before a factor reset is refused with no proof and no password change (R30); a normal password and code sign-in cannot set a password even with siguiente=contrasena (R32)",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "security",
+  "security": {
+    "attack_scenario": "Account takeover through the reset path (email access only, a stale link after a factor reset, or a signed-in session without the old password), enumeration of staff emails, mail-bombing",
+    "execution_method": "Server actions with Turnstile and mail mocked, several simulated IPs",
+    "expected_secure_behavior": "Uniform answer, limits hold, no password change without a fresh code after a redeemed recent link",
+    "severity": "High",
+    "evidence_required": "test:integration output"
+  },
+  "result": "PASSED",
+  "run_id": "RUN-2026-12-01-01",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "local",
+      "description": "account-links.test.ts 21 tests passed (Task 6 fix round 2, 950f85d; mutations of the R28, R30 and R32 checks each failed a test); passed in the full integration run at 46bb7d9"
+    }
+  ]
+}

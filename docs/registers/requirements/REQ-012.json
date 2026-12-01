@@ -1,0 +1,12 @@
+{
+  "id": "REQ-012",
+  "source_ref": "docs/superpowers/specs/2026-11-30-staff-accounts-design.md",
+  "name": "Forgot password",
+  "description": "A staff member resets a forgotten password from the login page with email and Turnstile; the answer is always the same message; a recovery link is mailed only to an active member with a verified factor, and the new password is set only after the two-factor code is entered; every request counts against three limits, each answered with the same message and no email when exceeded: 5 per 15 minutes per email and IP together, 20 per 15 minutes per IP, and 3 per hour per email from any IP (spec 5.5; TASK-021, ruling R28)",
+  "priority": "P2",
+  "work_status": "NOT_STARTED",
+  "test_case_ids": [
+    "TC-034",
+    "TC-040"
+  ]
+}

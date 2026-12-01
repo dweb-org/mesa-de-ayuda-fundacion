@@ -1,21 +1,28 @@
 "use server";
 import "server-only";
-// Login and logout. Email and password only (no sign-up, no social login, no
-// second factor: ADR-014 §11). Before Supabase sees the password, the attempt
-// is checked against three limits (login-limit.ts): every attempt per client
-// IP, and FAILED sign-ins per email+IP (tight) and per email (loose cap). The
-// two failure buckets are reserved atomically before the password is tried
-// (so parallel attempts cannot get past them) and given back after a
-// successful staff sign-in: a success never counts. Over a limit, or for a
-// user outside `staff`, the answer is the same message as a wrong password. Contract: docs/design/api-contract.md.
-import { headers } from "next/headers";
+// Login and logout, password step (spec §5.5, ADR-0003; supersedes the "no
+// second factor" of ADR-014 §11). Turnstile is checked first. Then, before
+// Supabase sees the password, the attempt is checked against three limits
+// (login-limit.ts): every attempt per client IP, and FAILED sign-ins per
+// email+IP (tight) and per email (loose cap). The two failure buckets are
+// reserved atomically before the password is tried (so parallel attempts
+// cannot get past them). A right password of an active member leads to the
+// two-factor step (/cuenta/segundo-factor); the reserved slots travel in the
+// signed login_pending cookie and are given back only when the code is
+// accepted (mfa-actions.ts), so a right password with a wrong code still
+// counts. A failed check, a limit, or a user outside `staff` (or with no
+// two-factor step open) gets the same message as a wrong password, and keeps
+// no session. Contract: docs/design/api-contract.md.
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { safeErrorCode } from "./log-codes";
 import { clientIp, LOGIN_LIMITS, loginLimitKeys } from "./login-limit";
-import { staffUserId } from "./staff";
+import { endSession, setCodeStepProof, signInStep } from "./mfa-limit";
+import { SESSION_COOKIE, SESSION_COOKIE_ATTRIBUTES } from "./session-limit";
 import { getSupabaseSession } from "./supabase-server";
-import { hitRateLimit, refundRateLimit } from "./tickets";
+import { hitRateLimit } from "./tickets";
+import { verifyTurnstile } from "./turnstile";
 
 export type LoginState = { error: string | null; email: string };
 
@@ -44,20 +51,12 @@ async function reserveLoginLimits(email: string): Promise<Keys | null> {
   }
 }
 
-/** Gives the reserved failure slots back after a successful staff sign-in. */
-async function refundLoginFailures(keys: Keys): Promise<void> {
-  const { perEmailIp, perEmail } = LOGIN_LIMITS;
-  try {
-    await refundRateLimit(keys.emailIp, perEmailIp.windowSeconds);
-    await refundRateLimit(keys.email, perEmail.windowSeconds);
-  } catch (error) {
-    // The sign-in succeeded; a lost refund only counts it as one failure.
-    console.error(`login: reserved slot not refunded [${safeErrorCode(error)}]`);
-  }
-}
-
 export async function signIn(_prev: LoginState, form: FormData): Promise<LoginState> {
   const raw = { email: String(form.get("email") ?? ""), password: String(form.get("password") ?? "") };
+  // Turnstile first: a failed check touches no limit and never reaches Supabase.
+  if (!(await verifyTurnstile(form.get("cf-turnstile-response")))) {
+    return { error: LOGIN_ERROR, email: raw.email.slice(0, 254) };
+  }
   // Surrounding spaces are not part of an address (and do not make a new limit bucket).
   const input = Credentials.safeParse({ ...raw, email: raw.email.trim() });
   if (!input.success) return { error: LOGIN_ERROR, email: raw.email.slice(0, 254) };
@@ -65,21 +64,36 @@ export async function signIn(_prev: LoginState, form: FormData): Promise<LoginSt
   if (!keys) return { error: LOGIN_ERROR, email: input.data.email };
   const session = await getSupabaseSession();
   const { error } = await session.auth.signInWithPassword(input.data);
-  if (error || !(await staffUserId(session))) {
-    // A user outside `staff` signed in with a valid password: no session may
-    // stay behind, and the reserved slot stays counted as a failure.
-    if (!error) {
-      const { error: outError } = await session.auth.signOut({ scope: "local" });
-      if (outError) console.error(`login: sign-out of a non-staff user failed [${safeErrorCode(outError)}]`);
-    }
+  if (error) return { error: LOGIN_ERROR, email: input.data.email };
+  // staff_member_status(), not is_staff(): the session is at aal1 here.
+  const step = await signInStep(session);
+  if (!step) {
+    // Not an active member, or no two-factor step open: no session may stay
+    // behind, and the reserved slot stays counted as a failure.
+    await endSession(session);
     return { error: LOGIN_ERROR, email: input.data.email };
   }
-  await refundLoginFailures(keys);
-  redirect("/inbox");
+  try {
+    // The code-step proof: the code step accepts only a browser holding it (R24).
+    await setCodeStepProof({ userId: step.userId, keys: { emailIp: keys.emailIp, email: keys.email } });
+  } catch (cookieError) {
+    // Without it the code step would refuse this browser: end the session
+    // here; the reserved slot stays counted as a failure.
+    console.error(`login: pending cookie not set [${safeErrorCode(cookieError)}]`);
+    await endSession(session);
+    return { error: LOGIN_ERROR, email: input.data.email };
+  }
+  redirect("/cuenta/segundo-factor");
 }
 
+/** "Cerrar sesión": signs out the Supabase session and clears the session-limit cookie (spec §5.5). */
 export async function signOut(): Promise<void> {
   const session = await getSupabaseSession();
   await session.auth.signOut();
+  try {
+    (await cookies()).set(SESSION_COOKIE, "", { ...SESSION_COOKIE_ATTRIBUTES, maxAge: 0 });
+  } catch (error) {
+    console.error(`login: session-limit cookie not cleared [${safeErrorCode(error)}]`);
+  }
   redirect("/login");
 }

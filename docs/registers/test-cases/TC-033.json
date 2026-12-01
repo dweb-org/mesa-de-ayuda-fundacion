@@ -1,0 +1,25 @@
+{
+  "id": "TC-033",
+  "requirement_ids": [
+    "REQ-013"
+  ],
+  "scenario": "readSessionLimit enforces 30 minutes idle and 12 hours absolute and refuses forged, foreign or malformed cookies without throwing",
+  "steps": [
+    "Run tests/unit/session-limit.test.ts (npm test)"
+  ],
+  "expected_result": "Limits are 1800 s idle and 43200 s absolute in the staff_session_limit cookie; a fresh value and the last second of both limits are accepted; 1801 s idle is idle; 43201 s after login is over the maximum even with recent activity; one changed character, another user's value, another secret, a missing value, malformed values and a login_pending-style MAC are refused; a missing or short secret refuses everything without throwing",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "unit",
+  "result": "PASSED",
+  "run_id": "RUN-2026-12-01-01",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "local",
+      "description": "12 tests passed (Task 5); passed in later npm run check runs, last confirmed in the TASK-023 run"
+    }
+  ]
+}

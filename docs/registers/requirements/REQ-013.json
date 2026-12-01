@@ -1,0 +1,13 @@
+{
+  "id": "REQ-013",
+  "source_ref": "docs/superpowers/specs/2026-11-30-staff-accounts-design.md",
+  "name": "Staff session limits",
+  "description": "A staff session closes after 30 minutes without activity or 12 hours after login, whichever comes first, enforced by an HMAC-signed httpOnly cookie under SESSION_LIMIT_SECRET; a missing, forged or expired cookie, or a login before the person's sessions_valid_after, signs out this browser and sends the person to /login?motivo=sesion (spec 5.5)",
+  "priority": "P1",
+  "work_status": "NOT_STARTED",
+  "test_case_ids": [
+    "TC-029",
+    "TC-033",
+    "TC-038"
+  ]
+}

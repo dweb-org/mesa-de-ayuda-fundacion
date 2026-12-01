@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -10,6 +11,7 @@ import { formatDate } from "@/lib/format";
 import { CATEGORY_LABELS, SENDER_KIND_LABELS, SOURCE_LABELS } from "@/lib/ticket-labels";
 import { cn } from "@/lib/utils";
 import { signOut } from "@/server/auth-actions";
+import type { StaffRole } from "@/server/staff";
 import { requireStaffSession } from "@/server/staff-pages";
 import { getTicket, type TicketDetail } from "@/server/staff-queries";
 import { AttachmentGrid } from "./attachment-grid";
@@ -19,16 +21,28 @@ import { DeleteTicketButton, ReissueLinkButton } from "./ticket-actions";
 
 export const metadata: Metadata = { title: "Caso · Mesa de ayuda" };
 
+const backLink = (
+  <Link href="/inbox" className="text-sm text-primary underline-offset-4 hover:underline">
+    ← Volver a los casos
+  </Link>
+);
+
+// The shell and the controls depend on the caller's role, so they render with
+// the content; while that loads, the fallback shows the shell without admin
+// links. A lector sees a notes-only composer and no status or ticket actions;
+// hiding them is not the control: every action checks the role (staff.ts).
 export default function TicketPage({ params }: PageProps<"/tickets/[number]">) {
   return (
-    <StaffShell signOutAction={signOut}>
-      <Link href="/inbox" className="text-sm text-primary underline-offset-4 hover:underline">
-        ← Volver a los casos
-      </Link>
-      <Suspense fallback={<TicketSkeleton />}>
-        <TicketContent params={params} />
-      </Suspense>
-    </StaffShell>
+    <Suspense
+      fallback={
+        <StaffShell role={null} signOutAction={signOut}>
+          {backLink}
+          <TicketSkeleton />
+        </StaffShell>
+      }
+    >
+      <TicketContent params={params} />
+    </Suspense>
   );
 }
 
@@ -52,8 +66,18 @@ function TicketSkeleton() {
 }
 
 async function TicketContent({ params }: { params: PageProps<"/tickets/[number]">["params"] }) {
-  const session = await requireStaffSession();
+  const { session, role } = await requireStaffSession();
   const { number } = await params;
+  return (
+    <StaffShell role={role} signOutAction={signOut}>
+      {backLink}
+      <TicketBody session={session} role={role} number={number} />
+    </StaffShell>
+  );
+}
+
+async function TicketBody({ session, role, number }: { session: SupabaseClient; role: StaffRole; number: string }) {
+  const admin = role === "admin";
   let ticket: TicketDetail | null;
   try {
     ticket = await getTicket(session, number);
@@ -88,7 +112,7 @@ async function TicketContent({ params }: { params: PageProps<"/tickets/[number]"
           <h1 className="text-2xl/8 font-semibold break-words">{ticket.subject}</h1>
         </div>
         {/* Keyed by status so a refresh after a reply or status change remounts it with the new value. */}
-        <StatusSelect key={ticket.status} number={ticket.number} status={ticket.status} />
+        {admin ? <StatusSelect key={ticket.status} number={ticket.number} status={ticket.status} /> : null}
       </header>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
@@ -98,7 +122,7 @@ async function TicketContent({ params }: { params: PageProps<"/tickets/[number]"
               <Card key={m.id} className={cn(m.internal && "bg-muted")}>
                 <CardHeader>
                   <CardTitle className="flex flex-wrap items-center gap-2 text-sm">
-                    <span>{m.author === "staff" ? "Equipo" : ticket.contact_name}</span>
+                    <span>{m.author === "staff" ? (m.author_name ?? "Equipo") : ticket.contact_name}</span>
                     {m.internal ? <span className="rounded-md border border-border px-1.5">Nota interna</span> : null}
                     <time dateTime={m.created_at} className="font-normal text-muted-foreground">
                       {formatDate(m.created_at)}
@@ -116,7 +140,7 @@ async function TicketContent({ params }: { params: PageProps<"/tickets/[number]"
               </Card>
             ))}
           </section>
-          <Composer number={ticket.number} />
+          <Composer number={ticket.number} canReply={admin} />
         </div>
 
         <aside aria-label="Datos del caso" className="flex flex-col gap-4">
@@ -141,13 +165,19 @@ async function TicketContent({ params }: { params: PageProps<"/tickets/[number]"
               </dl>
             </CardContent>
           </Card>
-          <Card>
-            <CardContent className="flex flex-col items-start gap-3">
-              {ticket.notify_failed_at ? <MailFailedBadge /> : null}
-              <ReissueLinkButton number={ticket.number} />
-              <DeleteTicketButton number={ticket.number} />
-            </CardContent>
-          </Card>
+          {admin || ticket.notify_failed_at ? (
+            <Card>
+              <CardContent className="flex flex-col items-start gap-3">
+                {ticket.notify_failed_at ? <MailFailedBadge /> : null}
+                {admin ? (
+                  <>
+                    <ReissueLinkButton number={ticket.number} />
+                    <DeleteTicketButton number={ticket.number} />
+                  </>
+                ) : null}
+              </CardContent>
+            </Card>
+          ) : null}
         </aside>
       </div>
     </>

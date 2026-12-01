@@ -1,0 +1,25 @@
+{
+  "id": "TC-031",
+  "requirement_ids": [
+    "REQ-011"
+  ],
+  "scenario": "The test helper totpCode matches RFC 6238 (SHA-1, 6 digits, 30-second step)",
+  "steps": [
+    "Run tests/unit/totp.test.ts (npm test)"
+  ],
+  "expected_result": "RFC 6238 vectors match (59 -> 287082, 1111111109 -> 081804, plus 1111111111 and 2000000000); the code is stable within a step and zero-padded; a secret that is not base32 is refused",
+  "priority": "P2",
+  "type": "POSITIVE",
+  "automation": "AUTOMATED",
+  "level": "unit",
+  "result": "PASSED",
+  "run_id": "RUN-2026-12-01-01",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "local",
+      "description": "3 tests passed (Task 2, RED with a mutated offset first); passed in every later npm run check, last confirmed in the TASK-023 run (see the run file)"
+    }
+  ]
+}

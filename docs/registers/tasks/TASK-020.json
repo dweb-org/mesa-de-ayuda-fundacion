@@ -1,0 +1,74 @@
+{
+  "id": "TASK-020",
+  "title": "Session limits",
+  "objective": "Plan docs/superpowers/plans/2026-11-30-staff-accounts.md, Task 5: close staff sessions after 30 minutes idle or 12 hours after login, and end sessions that signed in before sessions_valid_after",
+  "type": "FEATURE",
+  "priority": "P1",
+  "complexity": "MEDIUM",
+  "effort": "M",
+  "work_status": "IN_REVIEW",
+  "proposed_solution": "New src/server/session-limit.ts: cookie staff_session_limit (httpOnly, SameSite=Lax, Secure in production, path /, maxAge 43200) holding userId, loginAt and lastAt, signed with HMAC-SHA256 under sessionLimitSecret() (SESSION_LIMIT_SECRET, 32+ characters, server only), compared with timingSafeEqual; limits idle 1800 s and absolute 43200 s. staffCaller returns null when the cookie is missing, bad, idle, too old or signed for another user, or when loginAt is before sessions_valid_after (read with the service role); pages then sign out this browser (scope local) and redirect to /login?motivo=sesion. onAal2 sets the cookie; signOut clears it; the proxy re-signs it on staff requests and its matcher adds /equipo; staffCaller re-signs on success. SESSION_LIMIT_SECRET added to .env.example.",
+  "acceptance_criteria": [
+    "readSessionLimit: a fresh value is ok; lastAt 1801 s ago is idle; loginAt 43201 s ago with a recent lastAt is max; one changed character or a value signed for another user is bad; undefined is missing; malformed base64 or JSON is bad without throwing",
+    "An admin at aal2 with a valid cookie can setStatus; with no cookie gets forbidden; after sessions_valid_after is set to now gets forbidden with a cookie whose loginAt is earlier",
+    "A forged, missing or old cookie signs the browser out and redirects to /login?motivo=sesion with the message 'Tu sesión se cerró por inactividad o por tiempo. Vuelve a entrar.', never a 500",
+    "npm test, npm run test:integration and npm run check pass"
+  ],
+  "affected_files": [
+    "src/server/session-limit.ts",
+    "src/server/env.ts",
+    ".env.example",
+    "src/server/staff.ts",
+    "src/server/staff-pages.ts",
+    "src/server/mfa-actions.ts",
+    "src/server/auth-actions.ts",
+    "src/proxy.ts",
+    "src/app/(staff)/login/page.tsx",
+    "tests/unit/session-limit.test.ts",
+    "tests/integration/session-limit.test.ts"
+  ],
+  "approval_id": "APR-007",
+  "design_approval_id": "APR-007",
+  "requirement_ids": [
+    "REQ-013"
+  ],
+  "depends_on": [
+    "TASK-019"
+  ],
+  "tests": [
+    "tests/unit/session-limit.test.ts",
+    "tests/integration/session-limit.test.ts"
+  ],
+  "evidence": [
+    {
+      "kind": "commit",
+      "ref": "661f0ff",
+      "environment": "source",
+      "description": "30-minute idle and 12-hour session limits"
+    },
+    {
+      "kind": "commit",
+      "ref": "1aa3e13",
+      "environment": "source",
+      "description": "fix: code step needs fresh password proof (R24); limit failure signs out (R25)"
+    },
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "local",
+      "description": "session-limit unit 12 passed; session-limit integration 10 passed; mfa, login, staff-roles, session-limit 53 passed; npm run check exit 0 (170 unit); npm run test:integration 11 files, 164 passed"
+    },
+    {
+      "kind": "document",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "documentation",
+      "description": "Task review APPROVE; session security pass APPROVE; 0 Critical/Important. Task-level review only; the final whole-branch review is still pending, so the task stays IN_REVIEW (not VERIFIED)"
+    }
+  ],
+  "author": "Claude implementer agent (Opus 5.5)",
+  "reviewers": [
+    "reviewer agent, separate session (task review)",
+    "security reviewer agent, separate session (CQ-REVIEW-004 pass)"
+  ],
+  "review_outcome": "APPROVE"
+}

@@ -8,6 +8,11 @@ import sharp from "sharp";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/server/mail", () => ({ sendMail: vi.fn(async () => {}) }));
+vi.mock("next/headers", async () => {
+  // staffCaller() reads the session-limit cookie (TASK-020); each staffSession() gets a valid one.
+  const { staffSessionCookies } = await import("../helpers/staff-session");
+  return { cookies: async () => staffSessionCookies() };
+});
 
 import * as attachmentStorage from "@/server/attachment-storage";
 import { getCase } from "@/server/case-access";
@@ -15,6 +20,7 @@ import { attachmentUrls } from "@/server/staff";
 import { getTicket } from "@/server/staff-queries";
 import { getSupabaseAdmin } from "@/server/supabase-admin";
 import { hashToken } from "@/server/tokens";
+import { staffSession } from "../helpers/staff-session";
 
 const db = getSupabaseAdmin();
 const run = randomUUID().slice(0, 8);
@@ -34,15 +40,17 @@ function sessionClient(): SupabaseClient {
 }
 
 async function signedIn(label: string, staff: boolean): Promise<SupabaseClient> {
+  if (staff) {
+    // Staff sessions are at aal2 (TOTP verified), as is_staff() requires.
+    const session = await staffSession(db, { label: `${label}.view`, role: "admin", run });
+    userIds.push(session.userId);
+    return session.client;
+  }
   const email = `${label}.view.${run}@example.org`;
   const password = randomBytes(24).toString("base64url");
   const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true });
   if (error) throw error;
   userIds.push(data.user.id);
-  if (staff) {
-    const { error: staffError } = await db.from("staff").insert({ user_id: data.user.id });
-    if (staffError) throw staffError;
-  }
   const client = sessionClient();
   const { error: signInError } = await client.auth.signInWithPassword({ email, password });
   if (signInError) throw signInError;
@@ -153,6 +161,9 @@ afterAll(async () => {
   if (error) throw error;
   const { error: rlError } = await db.from("rate_limits").delete().like("key", "case:%");
   if (rlError) throw rlError;
+  // staff.user_id is ON DELETE RESTRICT: staff rows go before their users.
+  const { error: staffError } = await db.from("staff").delete().in("user_id", userIds);
+  if (staffError) throw staffError;
   for (const id of userIds) {
     const { error: userError } = await db.auth.admin.deleteUser(id);
     if (userError) throw userError;

@@ -1,0 +1,26 @@
+{
+  "id": "TC-030",
+  "requirement_ids": [
+    "REQ-010"
+  ],
+  "scenario": "staff_team_action (the Equipo database step) refuses self-actions, removing the last active admin and non-admin actors under a row lock, uses the database clock, writes one staff_audit row per success and is executable by service_role only",
+  "steps": [
+    "Run supabase/tests/staff_team.test.sql (npx supabase@3.1.0 test db) on the local stack"
+  ],
+  "expected_result": "41 assertions pass: invite inserts the row with invited_at and a 72-hour window and returns exists for an existing row; resend reopens the window only for an invited person; reset_factor sets sessions_valid_after and reopens the window; remove sets removed_at and sessions_valid_after; restore clears removed_at only; self, last_admin (removing the only active admin; one of two admins may remove the other, who then cannot remove the last), a lector or unknown actor, an unknown person, an unknown role or action and an empty name are refused; exactly one staff_audit row (ids) per successful action, in order; the function is security definer with a pinned search_path and execute only for service_role",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "database",
+  "role": "admin",
+  "result": "PASSED",
+  "run_id": "RUN-2026-12-01-01",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "local",
+      "description": "Latest run at f398c18 (Task 7): npx supabase@3.1.0 test db: 16 files, 298 tests, PASS, staff_team.test.sql included (41). Lock check: tests/integration/team.test.ts parallel removals give exactly one ok (mutation without the row lock failed, see TC-041)"
+    }
+  ]
+}

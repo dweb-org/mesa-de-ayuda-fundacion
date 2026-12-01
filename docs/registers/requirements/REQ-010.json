@@ -1,0 +1,14 @@
+{
+  "id": "REQ-010",
+  "source_ref": "docs/superpowers/specs/2026-11-30-staff-accounts-design.md",
+  "name": "Invite staff and manage the Equipo screen",
+  "description": "An admin invites a person (name, email, role) from /equipo, which sends a branded invitation email with a one-time link; the admin can resend an invite, reset a person's second factor, remove and restore access, each with confirmation and one staff_audit row (ids only); an admin cannot act on themselves and the last active admin can never be removed or demoted (spec 5.3, 5.4)",
+  "priority": "P2",
+  "work_status": "NOT_STARTED",
+  "test_case_ids": [
+    "TC-030",
+    "TC-034",
+    "TC-039",
+    "TC-041"
+  ]
+}

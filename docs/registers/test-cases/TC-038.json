@@ -1,0 +1,33 @@
+{
+  "id": "TC-038",
+  "requirement_ids": [
+    "REQ-013"
+  ],
+  "scenario": "Session limits on staff actions and pages: a missing, idle, too-old, forged or other-user cookie, or a login before sessions_valid_after, gets forbidden and signs the session out; the code step needs fresh password or link proof",
+  "steps": [
+    "Run tests/integration/session-limit.test.ts (npm run test:integration) on the local stack",
+    "Run tests/integration/staff-actions.test.ts, case 'an aal2 session from before sessions_valid_after is refused at once (factor reset, removal)'"
+  ],
+  "expected_result": "With a valid cookie setStatus works and the cookie is re-signed; without it, or with an idle, too-old, forged or other-user cookie, the action gets forbidden, the cookie is cleared and the same access token can no longer read the ticket through RLS; after sessions_valid_after a cookie with an earlier login time is refused by the database and by the app check; an accepted code with the password proof sets the cookie with the exact attributes and consumes the proof; Cerrar sesión clears it; verifyCode, startFactorSetup and confirmFactor without a valid proof are refused and signed out; an old session with an expired cookie cannot get a new one with a code alone; in staff-actions an aal2 session from before sessions_valid_after gets forbidden at once and reads 0 tickets",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "security",
+  "security": {
+    "attack_scenario": "A stolen, forged or long-lived staff session, or a session that outlived a factor reset or removal",
+    "execution_method": "Server actions with crafted cookies; raw bearer token read through PostgREST after refusal",
+    "expected_secure_behavior": "forbidden, cookie cleared, session signed out at Supabase",
+    "severity": "High",
+    "evidence_required": "test:integration output"
+  },
+  "result": "PASSED",
+  "run_id": "RUN-2026-12-01-01",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "local",
+      "description": "session-limit.test.ts 10 tests passed (Task 5 fix, 1aa3e13); staff-actions cutoff case passed (Task 2 fix, c2c0c9c); both passed in the full integration run at 46bb7d9"
+    }
+  ]
+}

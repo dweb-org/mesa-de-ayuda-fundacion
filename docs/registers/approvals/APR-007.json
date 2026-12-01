@@ -1,0 +1,21 @@
+{
+  "id": "APR-007",
+  "approver": "Karina Vargas Rios",
+  "scope": [
+    "DESIGN-staff-accounts-spec-2026-11-30",
+    "DESIGN-ADR-0003",
+    "DESIGN-REQ-009-to-REQ-013",
+    "DESIGN-threat-model-staff-accounts",
+    "TASK-016",
+    "TASK-017",
+    "TASK-018",
+    "TASK-019",
+    "TASK-020",
+    "TASK-021",
+    "TASK-022",
+    "TASK-023"
+  ],
+  "granted_at": "2026-11-30T19:33:00Z",
+  "expires_at": "2026-12-31T23:59:59Z",
+  "conditions": "Given in chat on 2026-11-30 ('Grant APR-007') after the request listed each change (AI-LLMSEC-010). Design set: docs/superpowers/specs/2026-11-30-staff-accounts-design.md, docs/architecture/decisions/ADR-0003-staff-roles-two-factor-sessions.md, REQ-009..REQ-013 and the threat-model update of commit e8ca635. Named changes (GOV-AUTH-008): one migration on public.staff adding role (admin|lector; the existing row becomes admin), display_name, invited_at, removed_at, mfa_setup_until and sessions_valid_after; the staff.user_id foreign key changed from on delete cascade to on delete restrict; is_staff() requiring an aal2 session; new functions staff_role() and staff_member_status(); a staff select policy with a column grant on (user_id, display_name, role) to authenticated; a new service-role-only table staff_audit. Permissions: role lector may read cases, messages and photos and add internal notes without a status change; only admin may use the Equipo screen. Login: Turnstile on login and forgot-password; TOTP required for every staff session; session limits 30 minutes idle and 12 hours absolute; invite and password-reset links sent by the app. Configuration: TOTP enroll/verify enabled in supabase/config.toml; new server secret SESSION_LIMIT_SECRET; running npm ci in the worktree (lockfile only, no new dependency). The owner also confirms the priorities set in TASK-016..TASK-023 and REQ-009..REQ-013. Not included, each needing a separate go-ahead: any production deploy, applying the migration to the hosted database, and changing the hosted Supabase Auth settings or Vercel environment variables."
+}

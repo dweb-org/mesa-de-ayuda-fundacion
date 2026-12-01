@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { caseCreatedEmail, ownerNotifyEmail, staffReplyEmail } from "@/server/mail-templates";
+import {
+  caseCreatedEmail,
+  factorResetNoticeEmail,
+  inviteEmail,
+  ownerNotifyEmail,
+  passwordResetEmail,
+  staffReplyEmail,
+} from "@/server/mail-templates";
 
 const LINK = "https://soporte.example.org/c/SOP-000123#k=abc";
 
@@ -82,5 +89,63 @@ describe("HTML part (foundation layout from reclutamiento)", () => {
       expect(html).not.toContain("<a ");
       expect(html).toContain("Voluntariado");
     }
+  });
+});
+
+describe("staff account emails (TASK-021, spec §5.4)", () => {
+  const ACCOUNT_LINK = "https://soporte.example.org/cuenta/enlace#t=0a1b2c&tipo=invite";
+  const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
+
+  it("the invitation names the person, says what the link is for, that it expires in one hour and may be ignored", () => {
+    const mail = inviteEmail("Ana Pérez", ACCOUNT_LINK);
+    expect(mail.subject).toBe("Te invitaron a la mesa de ayuda de la Fundación");
+    expect(mail.text).toContain("Hola, Ana Pérez:");
+    expect(mail.text).toContain(ACCOUNT_LINK);
+    expect(mail.text).toContain("vence en una hora");
+    expect(mail.text).toContain("Si no esperabas esta invitación, ignora este correo.");
+    expect(mail.html).toContain("vence en una hora");
+  });
+
+  it("the password reset says the code comes first, that it expires in one hour and may be ignored", () => {
+    const mail = passwordResetEmail(ACCOUNT_LINK);
+    expect(mail.subject).toBe("Restablece tu contraseña de la mesa de ayuda");
+    expect(mail.text).toContain(ACCOUNT_LINK);
+    expect(mail.text).toContain("vence en una hora");
+    expect(mail.text).toContain("Si no lo pediste, ignora este correo");
+    expect(mail.text).toContain("código de tu aplicación de autenticación");
+  });
+
+  it("the factor reset notice carries no link and says what to do next", () => {
+    const mail = factorResetNoticeEmail();
+    expect(mail.subject).toBe("Se restableció tu verificación en dos pasos");
+    expect(mail.text).toContain("configura de nuevo la aplicación de autenticación");
+    expect(mail.text).not.toContain("http");
+    expect(mail.html).not.toContain("<a ");
+  });
+
+  it("no subject or text holds an email address", () => {
+    for (const mail of [inviteEmail("Ana", ACCOUNT_LINK), passwordResetEmail(ACCOUNT_LINK), factorResetNoticeEmail()]) {
+      expect(mail.subject).not.toMatch(EMAIL);
+      expect(mail.text).not.toMatch(EMAIL);
+    }
+  });
+
+  it("the HTML links only the account link, escaped, in the foundation layout", () => {
+    const link = "https://soporte.example.org/cuenta/enlace#t=ab&tipo=invite";
+    for (const mail of [inviteEmail("Ana", link), passwordResetEmail(link)]) {
+      const hrefs = [...mail.html.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1]);
+      expect(hrefs).toEqual(["https://soporte.example.org/cuenta/enlace#t=ab&amp;tipo=invite"]);
+      expect(mail.html).not.toContain("t=ab&tipo");
+      expect(mail.html).toContain("no respondas a este correo");
+      expect(mail.html).toContain("#730073");
+    }
+  });
+
+  it("escapes the name and the link", () => {
+    const { html } = inviteEmail('<b>"Ana"</b>', 'https://e.org/"><script>');
+    expect(html).not.toContain("<b>");
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("&lt;b&gt;&quot;Ana&quot;&lt;/b&gt;");
+    expect(passwordResetEmail("https://e.org/'><img>").html).not.toContain("<img>");
   });
 });

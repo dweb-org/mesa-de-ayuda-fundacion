@@ -1,0 +1,26 @@
+{
+  "id": "TC-041",
+  "requirement_ids": [
+    "REQ-010"
+  ],
+  "scenario": "Equipo actions: invite, resend, factor reset, remove and restore by an admin, with guards (self, last admin under concurrency), audit rows, orphan clean-up after a failed invite, and refusal for a lector or no session",
+  "steps": [
+    "Run tests/integration/team.test.ts (npm run test:integration) on the local stack, mail mocked"
+  ],
+  "expected_result": "Invite creates the user, a lector row with a 72-hour window, one mail and one audit row; an email with a staff row or any account is refused with exists, without mail or audit; invalid input is refused; a mail failure keeps the row with mailed false; a failed database step (refusal or error) removes the Auth user this call created and a second invite succeeds, a failed clean-up returns orphan with the dashboard hint, and a user this call did not create is never deleted (R35); resend kills the old token and works after a cutoff (R33); reset removes the factors, sets the cutoff, mails the notice and refuses the old aal2 session; remove refuses the next call and keeps the row and the author name, restore brings them back; listTeam shows the state; an admin cannot remove or reset themselves; two admins removing each other at once leave one admin; as lector every action is forbidden and the page redirects to /inbox; without a session forbidden; sendResetIfMember re-checks the target before mailing",
+  "priority": "P1",
+  "type": "NEGATIVE",
+  "automation": "AUTOMATED",
+  "level": "authorization",
+  "role": "admin",
+  "result": "PASSED",
+  "run_id": "RUN-2026-12-01-01",
+  "evidence": [
+    {
+      "kind": "test_run",
+      "ref": "docs/test-runs/RUN-2026-12-01-01.txt",
+      "environment": "local",
+      "description": "team.test.ts 22 tests passed (Task 7 fix round 1, 46bb7d9), also in the full integration run at 46bb7d9; mutation without the row lock (and a 200 ms sleep) made the parallel-removal test fail"
+    }
+  ]
+}
