@@ -16,7 +16,9 @@ import "server-only";
 //    A refused file is marked rejected with its reason and its object removed.
 //    An id that is already ready and not yet attached (a repeated or a
 //    concurrent confirm of the same upload) is reported ready, never rejected.
-// 4. The reply links ready ids to its message (requester_reply).
+// 4. The reply links ready ids to its message (requester_reply). For a new
+//    case's images, the signed intake confirm runs confirmForLink on the
+//    intake link and attaches them to the first message (confirmIntakeUploads).
 //
 // Logs carry codes only; never an id, path, token or file content (rule 7).
 import { safeErrorCode } from "./log-codes";
@@ -213,11 +215,21 @@ async function readyUnattached(link: ActiveLink, ids: string[]): Promise<Set<str
 export async function confirmUploads(number: unknown, token: unknown, ids: string[]): Promise<ConfirmResult> {
   const link = await findActiveLink(number, token);
   if (!link) return { result: "not_found" };
-  const { confirm } = CASE_LIMITS;
-  if (!(await hitRateLimit(`case:confirm:${link.linkId}`, confirm.limit, confirm.windowSeconds))) {
-    return { result: "rate_limited" };
-  }
+  if (!(await hitConfirmLimit(link))) return { result: "rate_limited" };
+  return { result: "ok", ...(await confirmForLink(link, ids)) };
+}
 
+/** The per-link confirm limit (10 per hour, key by link id), shared by the case page and intake. */
+async function hitConfirmLimit(link: ActiveLink): Promise<boolean> {
+  const { confirm } = CASE_LIMITS;
+  return hitRateLimit(`case:confirm:${link.linkId}`, confirm.limit, confirm.windowSeconds);
+}
+
+/**
+ * The checks of confirmUploads for a link already found and limited: every id
+ * ends in `ready` or `rejected`, in request order, as described there.
+ */
+export async function confirmForLink(link: ActiveLink, ids: string[]): Promise<{ ready: string[]; rejected: string[] }> {
   const { data, error } = await getSupabaseAdmin()
     .from("attachments")
     .select("id, storage_path, created_at")
@@ -236,8 +248,61 @@ export async function confirmUploads(number: unknown, token: unknown, ids: strin
   // Re-read the ids not marked ready here: another confirm may have made them ready.
   const already = await readyUnattached(link, ids.filter((id) => !checked.has(id)));
   return {
-    result: "ok",
     ready: ids.filter((id) => checked.has(id) || already.has(id)),
     rejected: ids.filter((id) => !checked.has(id) && !already.has(id)),
   };
+}
+
+/**
+ * Images sent with a new case (contract §2.4): on the case's intake link
+ * (found by the signed route), the per-link confirm limit, confirmForLink,
+ * then the ready ids are attached to the case's first message
+ * (attach_to_first_message). An id already attached to that message by an
+ * earlier confirm is reported ready again, so a site's retry never calls an
+ * attached image refused; an id attached to any other message stays rejected.
+ */
+export async function confirmIntakeUploads(link: ActiveLink, ids: string[]): Promise<ConfirmResult> {
+  if (!(await hitConfirmLimit(link))) return { result: "rate_limited" };
+  const checked = await confirmForLink(link, ids);
+  if (checked.ready.length > 0) {
+    const { error } = await getSupabaseAdmin().rpc("attach_to_first_message", {
+      p_ticket_id: link.ticketId,
+      p_link_id: link.linkId,
+      p_ids: checked.ready,
+    });
+    if (error) throw new Error(`attach_to_first_message failed: ${error.code}`);
+  }
+  const ready = new Set(checked.ready);
+  const earlier = await onFirstMessage(link, checked.rejected);
+  return {
+    result: "ok",
+    ready: ids.filter((id) => ready.has(id) || earlier.has(id)),
+    rejected: ids.filter((id) => !ready.has(id) && !earlier.has(id)),
+  };
+}
+
+/** Of `ids`, those that are ready rows of this link and ticket attached to its first non-internal message. */
+async function onFirstMessage(link: ActiveLink, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const { data: first, error: firstError } = await getSupabaseAdmin()
+    .from("messages")
+    .select("id")
+    .eq("ticket_id", link.ticketId)
+    .eq("internal", false)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (firstError) throw new Error(`attachment lookup failed: ${firstError.code}`);
+  if (!first) return new Set();
+  const { data, error } = await getSupabaseAdmin()
+    .from("attachments")
+    .select("id")
+    .in("id", ids)
+    .eq("link_id", link.linkId)
+    .eq("ticket_id", link.ticketId)
+    .eq("status", "ready")
+    .eq("message_id", first.id as string);
+  if (error) throw new Error(`attachment lookup failed: ${error.code}`);
+  return new Set((data ?? []).map((r) => r.id as string));
 }

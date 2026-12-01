@@ -21,6 +21,7 @@ const OPERATIONS = new Set([
   "attachment_set_result",
   "attachment storage",
   "attachment lookup",
+  "attach_to_first_message",
   "storage_deletions lookup",
   "storage_deletions insert",
   "storage_deletions delete",

@@ -17,7 +17,7 @@ This contract is the source of truth for every operation the help desk exposes. 
 
 Called only by the servers of the two sites, never by a browser.
 
-### 2.1 Signing (both endpoints)
+### 2.1 Signing (every endpoint)
 
 | Header | Value |
 |---|---|
@@ -74,7 +74,7 @@ Text is stored exactly as sent (no trimming or escaping) and always rendered as 
 | 429 | `{ "error": "rate_limited" }` | Over a limit below |
 | 500 | `{ "error": "internal" }` | Anything else; the site shows "not sent, try again" and keeps the text (spec §5.7) |
 
-**Upload slots** (`uploads`, added 2026-12-01: additive, v1; TASK-025). A new case with `attachments` > 0 while `ATTACHMENTS_ENABLED` is on gets one slot per image on the ticket's intake link (its oldest non-revoked link, `findIntakeLink`): a pending `attachments` row and a signed upload URL into the quarantine bucket, exactly as the case page's slot request (addendum §5.2: same 3-per-request and 20-per-ticket limits, same per-link limit `case:attach:<link id>`). The site PUTs each file to its URL; confirming them is a separate step (Task 3, TASK-026), until which the rows stay pending and the daily sweep removes unconfirmed ones. In every other case `uploads` is `[]`: no `attachments`, the flag off, a repeat (200), or a failure making the slots. A slot failure never fails or undoes the case: the answer stays 201 and one line is logged, `intake: upload slots not created (<source>) [<code>]`, with a code only.
+**Upload slots** (`uploads`, added 2026-12-01: additive, v1). A new case with `attachments` > 0 while `ATTACHMENTS_ENABLED` is on gets one slot per image on the ticket's oldest non-revoked link: a pending `attachments` row and a signed upload URL into the quarantine bucket, exactly as the case page's slot request (addendum §5.2: same 3-per-request and 20-per-ticket limits, same per-link limit `case:attach:<link id>`). The site PUTs each file to its URL; confirming them is a separate step (§2.4), until which the rows stay pending and the daily sweep removes unconfirmed ones. In every other case `uploads` is `[]`: no `attachments`, the flag off, a repeat (200), or a failure making the slots. A slot failure never fails or undoes the case: the answer stays 201 and one line is logged, `intake: upload slots not created (<source>) [<code>]`, with a code only.
 
 **Limits:** 60 requests per minute per source (`intake:source:<source>`); 5 new cases per hour per `source + sender_ref` (the key holds a SHA-256 of `sender_ref`). A repeat is answered before the per-sender limit, so a retry always gets its ticket.
 
@@ -129,6 +129,35 @@ Tickets are matched on `source + sender_kind + sender_ref`. A request with a dif
 **Attachment files (addendum §5.4):** deleting a ticket's `attachments` rows queues each row's clean path and quarantine path in `storage_deletions`, in the same transaction (trigger `attachments_queue_files`). When `deleted > 0`, the route deletes the queued files after the response, with `after()` (`drainStorageDeletions`); the response does not wait for Storage and does not change if Storage fails. What fails stays queued and the daily cron (§4) deletes it, so the files are gone within a day. A failure is logged as `erase: storage cleanup deferred (<source>) [<code>]`.
 
 **Expected latency:** one transaction; tens of milliseconds locally, plus the cascade for senders with many tickets.
+
+### 2.4 `POST /api/intake/v1/attachments/confirm`
+
+Checks the images a site uploaded with a new case (§2.2 `uploads`) and attaches the ready ones to the case's first message (added 2026-12-01: additive, v1). Signed as §2.1. Behind `ATTACHMENTS_ENABLED`.
+
+**Request body**
+
+| Field | Type and bounds |
+|---|---|
+| `number` | the case number from the §2.2 response, for example `SOP-000123` |
+| `ids` | 1–3 distinct UUIDs, from that response's `uploads` |
+
+**Processing order:** signature → per-source limit → the flag (404) → `ids` (422) → the case: a ticket with this number **from the calling source**, and its oldest non-revoked link (404 otherwise; another source's number is not found) → per-link limit (10 per hour, key `case:confirm:<link id>`, shared with §3.4) → the checks of §3.4, per id, one after another → the ids that end `ready` are attached to the case's first non-internal message (`attach_to_first_message`, one statement; a row already attached is left as it is), and the event `attachment_added` `{ count, ids }` (actor: the source) is written when any was attached.
+
+**Per id:** as §3.4, on that link. In addition, an id already attached to the first message by an earlier confirm is listed in `ready` again, so a retry after a timeout gets the same answer and attaches nothing twice. An id attached to any other message, or not of this link, is in `rejected`.
+
+**Responses**
+
+| Status | Body | When |
+|---|---|---|
+| 200 | `{ "ready": ["<uuid>"], "rejected": ["<uuid>"] }` | Every id is in one of the two lists, in request order. `ready` images are attached to the first message |
+| 401 | as §2.1 | |
+| 404 | `{ "error": "not_found" }` | `ATTACHMENTS_ENABLED` off; or no case with this number from this source, or it has no active link |
+| 422 | `{ "error": "invalid", "fields": ["ids"] }` | Not an array of 1–3 distinct UUIDs; `number` is not checked for shape (an unusable one is 404) |
+| 429 | `{ "error": "rate_limited" }` | Over 60 requests per minute per source (`confirm:source:<source>`), or over 10 confirm calls per hour per link |
+| 500 | `{ "error": "internal" }` | A database or Storage failure; one line is logged, `intake: confirm failed (<source>) [<code>]`, with a code only |
+
+- **Retry:** safe. A repeat answers the same lists and changes nothing.
+- **Expected latency:** as §3.4 (the route's `maxDuration` is 60 s); a site should allow more than its 6 s case timeout for this call.
 
 ## 3. Case routes (the sender's case page)
 
