@@ -5,5 +5,8 @@
   "description": "Two staff roles on public.staff, admin and lector. admin does everything soporte does today plus the Equipo screen; lector reads the inbox, cases, messages and photos and adds internal notes without a status change, and is refused (forbidden) on replies, status changes, link reissue, case deletion and every Equipo action, checked on the server in each action; staff see each staff message's author name (spec 5.2)",
   "priority": "P1",
   "work_status": "NOT_STARTED",
-  "blocker": "Test cases not yet recorded: they are added as TC-029 onward with the tests, and listed here in TASK-023 (plan Task 8)"
+  "test_case_ids": [
+    "TC-029",
+    "TC-035"
+  ]
 }

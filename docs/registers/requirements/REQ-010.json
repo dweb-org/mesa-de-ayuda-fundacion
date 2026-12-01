@@ -5,5 +5,10 @@
   "description": "An admin invites a person (name, email, role) from /equipo, which sends a branded invitation email with a one-time link; the admin can resend an invite, reset a person's second factor, remove and restore access, each with confirmation and one staff_audit row (ids only); an admin cannot act on themselves and the last active admin can never be removed or demoted (spec 5.3, 5.4)",
   "priority": "P2",
   "work_status": "NOT_STARTED",
-  "blocker": "Test cases not yet recorded: they are added as TC-029 onward with the tests, and listed here in TASK-023 (plan Task 8)"
+  "test_case_ids": [
+    "TC-030",
+    "TC-034",
+    "TC-039",
+    "TC-041"
+  ]
 }

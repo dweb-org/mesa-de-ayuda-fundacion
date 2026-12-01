@@ -5,5 +5,9 @@
   "description": "A staff session closes after 30 minutes without activity or 12 hours after login, whichever comes first, enforced by an HMAC-signed httpOnly cookie under SESSION_LIMIT_SECRET; a missing, forged or expired cookie, or a login before the person's sessions_valid_after, signs out this browser and sends the person to /login?motivo=sesion (spec 5.5)",
   "priority": "P1",
   "work_status": "NOT_STARTED",
-  "blocker": "Test cases not yet recorded: they are added as TC-029 onward with the tests, and listed here in TASK-023 (plan Task 8)"
+  "test_case_ids": [
+    "TC-029",
+    "TC-033",
+    "TC-038"
+  ]
 }
