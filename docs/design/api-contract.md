@@ -60,7 +60,7 @@ Creates a ticket from a case the site has already checked (spec §5.7).
 
 Text is stored exactly as sent (no trimming or escaping) and always rendered as text. Unknown fields are ignored.
 
-**Processing order:** signature → per-source limit → repeat lookup by `(source, request_id)` → per-sender limit → validation → one transaction (ticket, first message, case link, audit event, idempotency row). The response is sent once that transaction commits. The emails (the sender's case link and the owner's notice) are sent **after** the response, with Next.js `after()`.
+**Processing order:** signature → per-source limit → repeat lookup by `(source, request_id)` → per-sender limit → validation → one transaction (ticket, first message, case link, audit event, idempotency row) → upload slots (when asked, see **Upload slots** below). The response is sent once that transaction commits and the slots step has finished. The emails (the sender's case link and the owner's notice) are sent **after** the response, with Next.js `after()`.
 
 **Responses**
 
@@ -94,7 +94,7 @@ Text is stored exactly as sent (no trimming or escaping) and always rendered as 
 
 **Forgot password, second check** (ruling R33): `sendResetIfMember` checks `resetTarget()` again after the link is generated and before it is mailed; a member removed or reset in between gets no email.
 
-**Expected latency:** the response waits for the signature check and up to five database calls (two rate-limit hits, the repeat lookup in one or two reads, and the creating transaction), not for SMTP. In the local integration suite (Docker Supabase, 2026-11-18) five created cases took about 240 ms in all (about 50 ms each, assertions included) and a repeat about 30 ms. Production latency (Vercel `gru1` to Supabase `sa-east-1`) is not measured yet; the sites' 6 s timeout with one retry (spec §5.7) leaves a wide margin. Retrying after a timeout is safe: the repeat answers 200 with the same number.
+**Expected latency:** the response waits for the signature check and up to five database calls (two rate-limit hits, the repeat lookup in one or two reads, and the creating transaction), not for SMTP. In the local integration suite (Docker Supabase, 2026-11-18) five created cases took about 240 ms in all (about 50 ms each, assertions included) and a repeat about 30 ms. Production latency (Vercel `gru1` to Supabase `sa-east-1`) is not measured yet; the sites' 6 s timeout with one retry (spec §5.7) leaves a wide margin. Retrying after a timeout is safe: the repeat answers 200 with the same number. With `attachments` > 0 (and the flag on) the 201 also waits for the slots step: the link lookup, one rate-limit hit (`case:attach:<link id>`), the slots RPC and up to 3 signed upload URLs from Storage. The sites' 6 s timeout with one retry still applies; a retry is a repeat, so it answers 200 with `uploads: []` (the slots of a timed-out first try cannot be recovered, and the case goes on without its images).
 
 **Body size:** the platform's request limit applies (Vercel: 4.5 MB); the app does not cap the body before the signature check (deferred minor in the ledger).
 
@@ -141,7 +141,7 @@ Checks the images a site uploaded with a new case (§2.2 `uploads`) and attaches
 | `number` | the case number from the §2.2 response, for example `SOP-000123` |
 | `ids` | 1–3 distinct UUIDs, from that response's `uploads` |
 
-**Processing order:** signature → per-source limit → the flag (404) → `ids` (422) → the case: a ticket with this number **from the calling source**, and its oldest non-revoked link (404 otherwise; another source's number is not found) → per-link limit (10 per hour, key `case:confirm:<link id>`, shared with §3.4) → the checks of §3.4, per id, one after another → the ids that end `ready` are attached to the case's first non-internal message (`attach_to_first_message`, one statement; a row already attached is left as it is), and the event `attachment_added` `{ count, ids }` (actor: the source) is written when any was attached.
+**Processing order:** signature → per-source limit → the flag (404) → `ids` (422) → the case: a ticket with this number **from the calling source**, and its oldest non-revoked link (404 otherwise; another source's number is not found) → per-link limit (10 per hour, key `case:confirm:<link id>`, shared with §3.4) → the checks of §3.4, per id, one after another → the ids that end `ready` are attached to the case's first non-internal message (`attach_to_first_message`, one statement; a row already attached is left as it is), and the event `attachment_added` `{ count, ids }` (actor: the source) is written when any was attached. A message holds at most 3 images, as a reply (§3.2): the first message is locked, and when the images already on it plus these would be more than 3, none is attached (all are `rejected`, and stay unattached); on a **closed** ticket nothing is attached either.
 
 **Per id:** checked as §3.4, on that link. The lists are then read from the rows after the attach: an id is in `ready` exactly when it is a `ready` image of this link attached to the first message, including one attached by an earlier confirm, so a retry after a timeout gets the same answer and attaches nothing twice. Every other id is in `rejected`: refused files, ids not of this link, and an image attached to any other message (for example one the sender attached to a reply on the case page, which shares the link, between the check and the attach).
 
@@ -152,7 +152,7 @@ Checks the images a site uploaded with a new case (§2.2 `uploads`) and attaches
 | 200 | `{ "ready": ["<uuid>"], "rejected": ["<uuid>"] }` | Every id is in one of the two lists, in request order. `ready` images are attached to the first message |
 | 401 | as §2.1 | |
 | 404 | `{ "error": "not_found" }` | `ATTACHMENTS_ENABLED` off; or no case with this number from this source, or it has no active link |
-| 422 | `{ "error": "invalid", "fields": ["ids"] }` | Not an array of 1–3 distinct UUIDs; `number` is not checked for shape (an unusable one is 404) |
+| 422 | `{ "error": "invalid", "fields": ["ids"] }` | Not an array of 1–3 distinct UUIDs. `number` is never a 422: one that is not `SOP-` and six digits is 404 without a database lookup |
 | 429 | `{ "error": "rate_limited" }` | Over 60 requests per minute per source (`confirm:source:<source>`), or over 10 confirm calls per hour per link |
 | 500 | `{ "error": "internal" }` | A database or Storage failure; one line is logged, `intake: confirm failed (<source>) [<code>]`, with a code only |
 

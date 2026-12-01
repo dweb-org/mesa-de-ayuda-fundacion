@@ -15,15 +15,13 @@ import { json, rateLimited, readSignedBody } from "@/server/intake-http";
 import { safeErrorCode } from "@/server/log-codes";
 import { hitRateLimit, INTAKE_LIMITS } from "@/server/tickets";
 import { ATTACHMENT_RULES } from "@/lib/attachment-rules";
+import { TICKET_NUMBER } from "@/lib/ticket-labels";
 
 // Up to 3 images, each with a HEIC decode of at most 10 s, plus the transfers.
 // The Node.js runtime is the default; `runtime` cannot be exported with cacheComponents.
 export const maxDuration = 60;
 
 const notFound = (): Response => json(404, { error: "not_found" });
-
-/** At most this long: a ticket number is never longer (case-access.ts). */
-const MAX_NUMBER = 32;
 
 export async function POST(request: Request): Promise<Response> {
   const signed = await readSignedBody(request);
@@ -41,7 +39,8 @@ export async function POST(request: Request): Promise<Response> {
     const ids = distinctUuids(body.ids, 1, ATTACHMENT_RULES.perMessage);
     if (!ids) return json(422, { error: "invalid", fields: ["ids"] });
 
-    const number = typeof body.number === "string" && body.number.length <= MAX_NUMBER ? body.number : null;
+    // A number that is not SOP-NNNNNN cannot exist: 404 without a lookup.
+    const number = typeof body.number === "string" && TICKET_NUMBER.test(body.number) ? body.number : null;
     const link = number === null ? null : await findIntakeLink(source, number);
     if (!link) return notFound();
 

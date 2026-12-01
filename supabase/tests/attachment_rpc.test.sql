@@ -1,5 +1,5 @@
 begin;
-select plan(56);
+select plan(62);
 
 -- Tickets: t1 open (link l1 active, l1old revoked), t2 open (link l2), t3 closed (link l3).
 insert into public.tickets (id, number, source, sender_kind, sender_ref, contact_name, contact_email, category, subject, status)
@@ -211,9 +211,45 @@ select is(public.attach_to_first_message('00000000-0000-0000-0000-0000000001a2',
 select is((select count(*)::int from public.ticket_events
    where ticket_id = '00000000-0000-0000-0000-0000000001a2' and kind = 'attachment_added'),
   1, 'a repeat writes no event');
-select is(public.attach_to_first_message('00000000-0000-0000-0000-0000000001a3', '00000000-0000-0000-0000-0000000001b3',
-    array['00000000-0000-0000-0000-0000000001d1']::uuid[]),
+-- t4: open, a link, no messages.
+insert into public.tickets (id, number, source, sender_kind, sender_ref, contact_name, contact_email, category, subject, status)
+values ('00000000-0000-0000-0000-0000000001a4', 'SOP-900304', 'voluntariado', 'volunteer', 'VOL-AR4', 'Persona Prueba', 'prueba@example.com', 'otro', 'Asunto', 'waiting_on_staff');
+insert into public.case_links (id, ticket_id, token_hash)
+values ('00000000-0000-0000-0000-0000000001b5', '00000000-0000-0000-0000-0000000001a4', repeat('5', 64));
+insert into public.attachments (id, ticket_id, link_id, message_id, storage_path, status, width, height, bytes) values
+  ('00000000-0000-0000-0000-0000000001d9', '00000000-0000-0000-0000-0000000001a4', '00000000-0000-0000-0000-0000000001b5', null, '00000000-0000-0000-0000-0000000001a4/d9.webp', 'ready', 1, 1, 1);
+select is(public.attach_to_first_message('00000000-0000-0000-0000-0000000001a4', '00000000-0000-0000-0000-0000000001b5',
+    array['00000000-0000-0000-0000-0000000001d9']::uuid[]),
   0, 'a ticket without messages attaches nothing');
+
+-- At most 3 images per message: e1 already holds d1. Rows made through the
+-- case page (same link) cannot push it past 3.
+insert into public.attachments (id, ticket_id, link_id, message_id, storage_path, status, width, height, bytes) values
+  ('00000000-0000-0000-0000-0000000001d5', '00000000-0000-0000-0000-0000000001a2', '00000000-0000-0000-0000-0000000001b2', null, '00000000-0000-0000-0000-0000000001a2/d5.webp', 'ready', 1, 1, 1),
+  ('00000000-0000-0000-0000-0000000001d6', '00000000-0000-0000-0000-0000000001a2', '00000000-0000-0000-0000-0000000001b2', null, '00000000-0000-0000-0000-0000000001a2/d6.webp', 'ready', 1, 1, 1),
+  ('00000000-0000-0000-0000-0000000001d7', '00000000-0000-0000-0000-0000000001a2', '00000000-0000-0000-0000-0000000001b2', null, '00000000-0000-0000-0000-0000000001a2/d7.webp', 'ready', 1, 1, 1);
+select is(public.attach_to_first_message('00000000-0000-0000-0000-0000000001a2', '00000000-0000-0000-0000-0000000001b2',
+    array['00000000-0000-0000-0000-0000000001d5', '00000000-0000-0000-0000-0000000001d6']::uuid[]),
+  2, '1 attached + 2 more = 3: both are attached');
+select is(public.attach_to_first_message('00000000-0000-0000-0000-0000000001a2', '00000000-0000-0000-0000-0000000001b2',
+    array['00000000-0000-0000-0000-0000000001d7']::uuid[]),
+  0, '3 attached + 1 more: nothing is attached');
+select is((select message_id from public.attachments where id = '00000000-0000-0000-0000-0000000001d7'), null,
+  'the fourth image stays unattached');
+select is((select count(*)::int from public.attachments where message_id = '00000000-0000-0000-0000-0000000001e1'), 3,
+  'the first message holds 3 images');
+select is((select count(*)::int from public.ticket_events
+   where ticket_id = '00000000-0000-0000-0000-0000000001a2' and kind = 'attachment_added'),
+  2, 'the refused attach writes no event');
+
+-- A closed ticket (t3) gets nothing, even with a first message and a ready row.
+insert into public.messages (id, ticket_id, author, body, internal)
+values ('00000000-0000-0000-0000-0000000001e3', '00000000-0000-0000-0000-0000000001a3', 'requester', 'primero', false);
+insert into public.attachments (id, ticket_id, link_id, message_id, storage_path, status, width, height, bytes) values
+  ('00000000-0000-0000-0000-0000000001d8', '00000000-0000-0000-0000-0000000001a3', '00000000-0000-0000-0000-0000000001b3', null, '00000000-0000-0000-0000-0000000001a3/d8.webp', 'ready', 1, 1, 1);
+select is(public.attach_to_first_message('00000000-0000-0000-0000-0000000001a3', '00000000-0000-0000-0000-0000000001b3',
+    array['00000000-0000-0000-0000-0000000001d8']::uuid[]),
+  0, 'a closed ticket attaches nothing');
 
 select * from finish();
 rollback;

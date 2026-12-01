@@ -262,6 +262,47 @@ describe("POST /api/intake/v1/attachments/confirm", () => {
     expect(await res.json()).toEqual({ error: "not_found" });
   });
 
+  it("a number that is not SOP-NNNNNN answers 404", async () => {
+    for (const number of ["sop-000123", "SOP-0001234", "SOP-12345", " SOP-000123", 123, null]) {
+      const res = await confirm({ number, ids: [randomUUID()] });
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: "not_found" });
+    }
+  });
+
+  it("images that would put a fourth image on the first message are all rejected and attached to nothing", async () => {
+    const c = await aCaseWithImages(3);
+    for (const u of c.uploads) await put(u.uploadUrl, pngBytes, "image/png");
+    const ids = c.uploads.map((u) => u.id);
+    const first = await firstMessageId(c.ticketId);
+    const { data: link, error: linkError } = await db
+      .from("case_links")
+      .select("id")
+      .eq("ticket_id", c.ticketId)
+      .single();
+    if (linkError) throw linkError;
+    // As if one image had already reached the first message (rows the case page made share the link).
+    const { error } = await db.from("attachments").insert({
+      ticket_id: c.ticketId,
+      link_id: link.id,
+      message_id: first,
+      storage_path: `${c.ticketId}/earlier-${randomUUID()}.webp`,
+      status: "ready",
+      width: 1,
+      height: 1,
+      bytes: 1,
+    });
+    if (error) throw error;
+
+    const res = await confirm({ number: c.number, ids });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ready: [], rejected: ids });
+    const rows = (await rowsOf(c.ticketId)).filter((r) => ids.includes(r.id as string));
+    expect(rows).toHaveLength(3);
+    for (const r of rows) expect(r).toMatchObject({ status: "ready", message_id: null });
+    expect(await addedEvents(c.ticketId)).toEqual([]);
+  });
+
   it("an image a reply takes between the check and the attach is rejected, never reported ready", async () => {
     const c = await aCaseWithImages(1);
     await put(c.uploads[0].uploadUrl, pngBytes, "image/png");

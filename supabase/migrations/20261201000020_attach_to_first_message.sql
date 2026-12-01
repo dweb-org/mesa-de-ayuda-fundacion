@@ -7,38 +7,72 @@
 -- (20261118000015). Events hold a count and ids only (rule 7).
 
 -- Sets message_id to the ticket's first non-internal message for the rows of
--- p_ids that are ready, unattached and belong to this ticket and link. Each
--- row is updated at most once: a concurrent or repeated call finds message_id
--- set and leaves it. Writes attachment_added {count, ids} (actor: the ticket's
--- source) when it attached any, and returns how many it attached (0 when the
--- ticket has no non-internal message).
+-- p_ids that are ready, unattached and belong to this ticket and link. A message
+-- holds at most 3 images, as requester_reply (20261118000015): the first message
+-- is locked, and the rows are attached only when the images already on it plus
+-- these are at most 3; otherwise none is attached (the route lists them
+-- rejected). A closed ticket gets nothing (the ticket is locked FOR SHARE, so it
+-- cannot be closed while this runs). Each row is updated at most once: a
+-- concurrent or repeated call finds message_id set and leaves it. Writes
+-- attachment_added {count, ids} (actor: the ticket's source) when it attached
+-- any, and returns how many it attached (0 when the ticket is closed or has no
+-- non-internal message, or the cap would be passed).
 create function public.attach_to_first_message(p_ticket_id uuid, p_link_id uuid, p_ids uuid[])
 returns int
 language plpgsql
 set search_path = ''
 as $$
 declare
-  v_message_id uuid;
+  v_status public.ticket_status;
   v_source public.ticket_source;
+  v_message_id uuid;
+  v_existing int;
+  v_candidates uuid[];
   v_ids uuid[];
 begin
-  select m.id, t.source into v_message_id, v_source
+  select t.status, t.source into v_status, v_source
+  from public.tickets t
+  where t.id = p_ticket_id
+  for share;
+  if v_status is null or v_status = 'closed' then
+    return 0;
+  end if;
+
+  -- Concurrent attaches to this ticket run one after the other from here.
+  select m.id into v_message_id
   from public.messages m
-  join public.tickets t on t.id = m.ticket_id
   where m.ticket_id = p_ticket_id and not m.internal
   order by m.created_at, m.id
-  limit 1;
+  limit 1
+  for update;
   if v_message_id is null then
+    return 0;
+  end if;
+
+  select count(*)::int into v_existing
+  from public.attachments
+  where message_id = v_message_id;
+
+  select coalesce(array_agg(id order by id), '{}') into v_candidates
+  from (
+    select a.id
+    from public.attachments a
+    where a.id = any (coalesce(p_ids, '{}'))
+      and a.ticket_id = p_ticket_id
+      and a.link_id = p_link_id
+      and a.status = 'ready'
+      and a.message_id is null
+    order by a.id
+    for update
+  ) c;
+  if cardinality(v_candidates) = 0 or v_existing + cardinality(v_candidates) > 3 then
     return 0;
   end if;
 
   with attached as (
     update public.attachments
     set message_id = v_message_id
-    where id = any (coalesce(p_ids, '{}'))
-      and ticket_id = p_ticket_id
-      and link_id = p_link_id
-      and status = 'ready'
+    where id = any (v_candidates)
       and message_id is null
     returning id
   )
