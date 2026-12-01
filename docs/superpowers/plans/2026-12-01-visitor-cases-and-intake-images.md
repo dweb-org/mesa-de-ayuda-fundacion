@@ -32,7 +32,7 @@
 ### Task 1: `visitor` sender kind and three categories
 
 **Files:**
-- Create: `supabase/migrations/20261201000001_visitor_and_categories.sql`
+- Create: `supabase/migrations/20261201000019_visitor_and_categories.sql`
 - Modify: `src/server/intake-schema.ts` (`SENDER_KINDS`, `CATEGORIES`), `src/lib/ticket-labels.ts` (values and labels), `docs/design/api-contract.md` §2.2 and §2.3
 - Test: `tests/unit/intake-schema.test.ts`, `tests/integration/intake.test.ts`
 
@@ -74,7 +74,7 @@
 ### Task 3: signed confirm that attaches to the first message
 
 **Files:**
-- Create: `src/app/api/intake/v1/attachments/confirm/route.ts`, `supabase/migrations/20261201000002_attach_to_first_message.sql`
+- Create: `src/app/api/intake/v1/attachments/confirm/route.ts`, `supabase/migrations/20261201000020_attach_to_first_message.sql`
 - Modify: `src/server/attachments.ts`, `docs/design/api-contract.md` (new §2.4), `docs/security/threat-model.md` (visitor intake and images at intake)
 - Test: `tests/integration/intake-attachments.test.ts` (new)
 

@@ -1,4 +1,4 @@
--- Visitor cases and three new categories (plan 2026-12-01, TASK-013).
+-- Visitor cases and three new categories (plan 2026-12-01, TASK-024).
 --
 -- Additive only. `alter type ... add value` cannot be used in the same
 -- transaction as the new value, so this migration holds nothing else.
