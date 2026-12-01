@@ -50,6 +50,7 @@ import { getSupabaseAdmin } from "@/server/supabase-admin";
 import { inviteMember, listTeam, removeMember, resendInvite, resetFactor, restoreMember } from "@/server/team";
 import * as teamActions from "@/server/team-actions";
 import { hashToken } from "@/server/tokens";
+import { teamErrorMessage } from "@/app/(staff)/equipo/member-actions";
 import { staffSession, type StaffSession } from "../helpers/staff-session";
 import { totpCode } from "../helpers/totp";
 
@@ -205,6 +206,76 @@ describe("inviteMember", SLOW, () => {
     const { userId, result } = await invite("inv-nomail");
     expect(result).toEqual({ ok: true, mailed: false });
     expect(await staffRow(userId)).not.toBeNull();
+  });
+});
+
+describe("R35: an invite whose database step fails leaves no Auth user", SLOW, () => {
+  async function authUserByEmail(email: string) {
+    const { data, error } = await db.auth.admin.listUsers({ page: 1, perPage: 1000 });
+    if (error) throw error;
+    return data.users.find((u) => u.email === email) ?? null;
+  }
+
+  it.each(["forbidden", "last_admin", "invalid"])("a refusal (%s): the user is removed and a second invite succeeds", async (code) => {
+    const email = `r35-${code}.${run}@example.org`;
+    const rpc = vi.spyOn(db, "rpc").mockResolvedValueOnce({ data: code, error: null } as never);
+    try {
+      expect(await inviteMember(admin.client, { name: "R35", email, role: "lector" })).toEqual({ ok: false, error: code });
+    } finally {
+      rpc.mockRestore();
+    }
+    expect(await authUserByEmail(email)).toBeNull();
+    expect(ctx.mails).toHaveLength(0);
+    const again = await inviteMember(admin.client, { name: "R35", email, role: "lector" });
+    expect(again).toEqual({ ok: true, mailed: true });
+    const user = await authUserByEmail(email);
+    if (user) userIds.push(user.id);
+    expect(user && (await staffRow(user.id))?.role).toBe("lector");
+  });
+
+  it("a database error: the user is removed", async () => {
+    const email = `r35-error.${run}@example.org`;
+    const rpc = vi.spyOn(db, "rpc").mockResolvedValueOnce({ data: null, error: { code: "XX000" } } as never);
+    try {
+      expect(await inviteMember(admin.client, { name: "R35", email, role: "lector" })).toEqual({ ok: false, error: "failed" });
+    } finally {
+      rpc.mockRestore();
+    }
+    expect(await authUserByEmail(email)).toBeNull();
+  });
+
+  it("a failed cleanup says an account may be left behind", async () => {
+    const email = `r35-orphan.${run}@example.org`;
+    const rpc = vi.spyOn(db, "rpc").mockResolvedValueOnce({ data: "forbidden", error: null } as never);
+    const del = vi.spyOn(db.auth.admin, "deleteUser").mockResolvedValueOnce({ data: { user: null }, error: new Error("down") } as never);
+    try {
+      expect(await inviteMember(admin.client, { name: "R35", email, role: "lector" })).toEqual({ ok: false, error: "orphan" });
+    } finally {
+      rpc.mockRestore();
+      del.mockRestore();
+    }
+    const left = await authUserByEmail(email);
+    expect(left).not.toBeNull();
+    if (left) userIds.push(left.id);
+    expect(teamErrorMessage("orphan")).toContain("panel de Supabase");
+  });
+
+  it("never deletes a user this call did not create", async () => {
+    const email = `r35-ajena.${run}@example.org`;
+    const { data, error } = await db.auth.admin.generateLink({ type: "invite", email });
+    if (error) throw error;
+    userIds.push(data.user.id);
+    await new Promise((r) => setTimeout(r, 2500));
+    // As if the earlier user appeared after the lookup (a concurrent invite): the lookup misses it.
+    const list = vi.spyOn(db.auth.admin, "listUsers").mockResolvedValueOnce({ data: { users: [], aud: "authenticated" }, error: null } as never);
+    const rpc = vi.spyOn(db, "rpc").mockResolvedValueOnce({ data: "failed", error: null } as never);
+    try {
+      expect(await inviteMember(admin.client, { name: "R35", email, role: "lector" })).toEqual({ ok: false, error: "failed" });
+    } finally {
+      list.mockRestore();
+      rpc.mockRestore();
+    }
+    expect((await db.auth.admin.getUserById(data.user.id)).data.user?.id).toBe(data.user.id);
   });
 });
 

@@ -30,6 +30,8 @@ export function teamErrorMessage(error: ActionError | undefined): string {
       return "Debe quedar al menos una persona con rol de administración.";
     case "exists":
       return "Ese correo ya tiene una cuenta.";
+    case "orphan":
+      return "No se pudo completar la invitación y puede haber quedado una cuenta sin usar con ese correo. Quien administra el proyecto puede borrarla en el panel de Supabase (Authentication → Users); después invita de nuevo.";
     case "forbidden":
       return "No tienes permiso para hacer esto. Vuelve a entrar.";
     case "invalid":

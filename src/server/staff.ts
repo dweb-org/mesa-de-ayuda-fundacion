@@ -28,10 +28,12 @@ export type ActionError =
   | "invalid"
   | "not_found"
   | "failed"
-  // Equipo (team.ts): the email already has an account, the last active admin, the caller themselves.
+  // Equipo (team.ts): the email already has an account, the last active admin, the caller themselves,
+  // a failed invite whose Auth user could not be removed again (R35).
   | "exists"
   | "last_admin"
-  | "self";
+  | "self"
+  | "orphan";
 export type ActionResult<T extends object = object> = ({ ok: true } & T) | { ok: false; error: ActionError };
 
 const Number_ = z.string().regex(TICKET_NUMBER);

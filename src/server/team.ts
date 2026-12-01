@@ -164,7 +164,9 @@ export async function listTeam(session: SupabaseClient): Promise<TeamMember[] | 
  * existing account). Otherwise the invite link creates the Auth user, the
  * database step inserts the row with a 72-hour window and the audit row, and
  * only then is the invitation mailed. `mailed` false: the person is invited
- * but the email was not sent (resend it).
+ * but the email was not sent (resend it). When the database step does not
+ * succeed, the Auth user this call created is deleted again (R35), so the
+ * email can be invited later; `orphan` when that cleanup failed.
  */
 export async function inviteMember(
   session: SupabaseClient,
@@ -182,20 +184,63 @@ export async function inviteMember(
     return failed;
   }
   // Written by the database step inside sendAccountLink (an object: closures are not narrowed).
-  const step: { outcome: "ok" | ActionError } = { outcome: "failed" };
+  const step: { outcome: "ok" | ActionError; userId: string | null } = { outcome: "failed", userId: null };
+  const started = Date.now();
   try {
     const { mailed } = await sendAccountLink("invite", email, name, "invite", async (userId) => {
+      step.userId = userId;
       step.outcome = await teamAction(actor, userId, "invite", { role, name });
       return step.outcome === "ok";
     });
-    if (step.outcome !== "ok") return { ok: false, error: step.outcome };
-    return { ok: true, mailed };
+    if (step.outcome === "ok") return { ok: true, mailed };
   } catch (error) {
-    // email_exists: an account was confirmed between the lookup and the link.
+    // email_exists: an account was confirmed between the lookup and the link (nothing was created).
     if (error instanceof AccountLinkError && error.reason === "email_exists") return { ok: false, error: "exists" };
     if (step.outcome === "ok") return { ok: true, mailed: false };
-    console.error("team: invite failed");
-    return failed;
+  }
+  if (step.outcome === "failed") console.error("team: invite failed");
+  // The link was made but no staff row came of it: remove the Auth user this call created (R35).
+  if (step.userId && (await removeOrphanInvite(step.userId, started)) === "failed") {
+    console.error("team: invite left an account behind");
+    return { ok: false, error: "orphan" };
+  }
+  return { ok: false, error: step.outcome };
+}
+
+/** Margin for the Auth server's clock when telling whether a user was created by this call. */
+const CREATED_SKEW_MS = 2000;
+
+/**
+ * After an invite whose database step did not succeed (ruling R35): deletes
+ * the Auth user only when this call created it (created at or after
+ * `started`, less the clock margin), it never confirmed or signed in, and it
+ * has no staff row (re-checked here: a concurrent invite of the same email
+ * may own it). A staff row inserted meanwhile also makes the delete fail
+ * (staff.user_id is ON DELETE RESTRICT), so a member is never deleted.
+ * "removed" (deleted or already gone), "kept" (not this call's, or in use),
+ * "failed" (an orphan may remain).
+ */
+async function removeOrphanInvite(userId: string, started: number): Promise<"removed" | "kept" | "failed"> {
+  const admin = getSupabaseAdmin();
+  try {
+    const { data, error } = await admin.auth.admin.getUserById(userId);
+    if (error?.status === 404) return "removed";
+    if (error || !data.user) return "failed";
+    const user = data.user;
+    const created = Date.parse(user.created_at);
+    if (!Number.isFinite(created) || created < started - CREATED_SKEW_MS) return "kept";
+    if (user.email_confirmed_at || user.confirmed_at || user.last_sign_in_at) return "kept";
+    const hasRow = async () => {
+      const { data: row, error: rowError } = await admin.from("staff").select("user_id").eq("user_id", userId).maybeSingle();
+      if (rowError) throw rowError;
+      return row !== null;
+    };
+    if (await hasRow()) return "kept";
+    const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
+    if (!deleteError) return "removed";
+    return (await hasRow()) ? "kept" : "failed";
+  } catch {
+    return "failed";
   }
 }
 
