@@ -1,0 +1,10 @@
+{
+  "id": "APR-011",
+  "approver": "Karina Vargas Rios",
+  "scope": [
+    "TASK-027"
+  ],
+  "granted_at": "2026-12-30T11:41:11-05:00",
+  "expires_at": "2027-01-31T23:59:59-05:00",
+  "conditions": "Approving words: \"Update both\", with the line \"Until 31 Jan 2027: as proposed, via your dweb-org login; I ask before each merge\", in answer to the question \"Which projects should I update?\", after a written proposal. Named change: regenerate the harness rules block in AGENTS.md and the fingerprint in CLAUDE.md, with this record and TASK-027, on the branch docs/harness-rules-d130 and in one pull request. No application code, configuration or dependency changes. Merging needs the owner's separate word. Transcribed under GOV-AUTH-014 by the session that prepared the proposal. granted_at is the system clock when this record was written, because the message time was not available."
+}

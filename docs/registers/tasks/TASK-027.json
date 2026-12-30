@@ -1,0 +1,44 @@
+{
+  "id": "TASK-027",
+  "title": "Regenerate the harness rules block for D-130",
+  "objective": "Agents in this repository read the current engineering rules, with links that work",
+  "type": "DOCS",
+  "priority": "P1",
+  "complexity": "LOW",
+  "effort": "S",
+  "work_status": "IN_REVIEW",
+  "proposed_solution": "Run gen_adapters.py of the harness at d91c8b2 (D-130). The links use ~/code/personal/GLOBAL_ENGINEERING_HARNESS/kb, as FUNDACION does; the old relative links pointed to files that no longer exist. Adds 21 rules, rewrites 4 and removes none.",
+  "acceptance_criteria": [
+    "The block equals a fresh generation from the harness at D-130",
+    "No rule is removed, and text outside the block is unchanged",
+    "Every harness file that the block names exists on the owner's computer",
+    "No application code, configuration or dependency changes"
+  ],
+  "affected_files": [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "docs/registers/approvals/APR-011.json",
+    "docs/registers/tasks/TASK-027.json"
+  ],
+  "approval_id": "APR-011",
+  "tests": [
+    "gen_adapters.py --stale and --check",
+    "npm run check in CI"
+  ],
+  "evidence": [
+    {
+      "kind": "command_output",
+      "ref": "gen_adapters.py --stale and --check, 2026-12-30",
+      "environment": "local",
+      "description": "Both report no difference from the harness at d91c8b2"
+    }
+  ],
+  "author": "implementing session 2026-12-29 (harness repository, brave-maxwell-c83e04)",
+  "risks": [
+    "Other branches keep the old rules until they take in main",
+    "Agents read the rules, but nothing in this repository enforces them"
+  ],
+  "depends_on": [],
+  "request_ref": "APR-011: the owner approved the written proposal of 2026-12-30",
+  "interface_change": "NONE"
+}
