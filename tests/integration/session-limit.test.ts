@@ -191,11 +191,13 @@ describe("session limits on staff actions", SLOW, () => {
   });
 
   it("an idle, too old, forged or other-user cookie: forbidden, cookie cleared, session signed out (R25)", async () => {
+    // Always another last character: a fixed "0" would leave 1 in 16 signatures valid.
+    const forge = (cookie: string) => cookie.slice(0, -1) + (cookie.endsWith("0") ? "1" : "0");
     const values = (userId: string) => [
       signSessionLimit({ userId, loginAt: now() - 3600, lastAt: now() - SESSION_LIMITS.idleSeconds - 1 }),
       signSessionLimit({ userId, loginAt: now() - SESSION_LIMITS.maxSeconds - 1, lastAt: now() - 5 }),
       signSessionLimit({ userId: randomUUID(), loginAt: now() - 60, lastAt: now() - 5 }),
-      `${signSessionLimit({ userId, loginAt: now() - 60, lastAt: now() - 5 }).slice(0, -1)}0`,
+      forge(signSessionLimit({ userId, loginAt: now() - 60, lastAt: now() - 5 })),
       "garbage",
     ];
     for (let i = 0; i < 5; i += 1) {

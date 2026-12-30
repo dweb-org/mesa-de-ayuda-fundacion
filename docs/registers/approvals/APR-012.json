@@ -1,0 +1,11 @@
+{
+  "id": "APR-012",
+  "approver": "Karina Vargas Rios",
+  "scope": [
+    "TASK-027",
+    "TASK-028"
+  ],
+  "granted_at": "2026-12-30T11:57:23-05:00",
+  "expires_at": "2026-12-30T23:59:59-05:00",
+  "conditions": "Approving words: \"Merge, then fix test\", with the line \"Today: merge both. Then a separate pull request for that one test; I ask before merging it\", in answer to the question \"Should I merge the two rule updates?\". It covered the merge of pull request 14 (TASK-027), done on 2026-12-30 at 16:56:40Z. It covers TASK-028: change how the test 'an idle, too old, forged or other-user cookie' in tests/integration/session-limit.test.ts makes its forged cookie, in one pull request. No application code changes. Merging that pull request needs the owner's separate word. Transcribed under GOV-AUTH-014 by the session that found the fault. granted_at is the system clock when this record was written, because the message time was not available; the approval came before the merge."
+}
