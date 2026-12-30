@@ -1,0 +1,56 @@
+{
+  "id": "TASK-028",
+  "title": "Make the forged session cookie in the test always different",
+  "objective": "The session-limit test stops failing by chance and always checks a forged cookie",
+  "type": "BUGFIX",
+  "priority": "P2",
+  "complexity": "LOW",
+  "effort": "S",
+  "work_status": "IN_REVIEW",
+  "proposed_solution": "The test replaced the last character of the signature by \"0\". About 1 signature in 16 already ends in 0, so the cookie stayed valid and the app rightly accepted it. The test now uses \"1\" when the last character is \"0\".",
+  "acceptance_criteria": [
+    "The forged cookie differs from the signed one for every signature",
+    "The app refuses every forged cookie made this way",
+    "No application code changes, and no assertion is removed or weakened"
+  ],
+  "affected_files": [
+    "tests/integration/session-limit.test.ts",
+    "docs/registers/approvals/APR-012.json",
+    "docs/registers/tasks/TASK-028.json",
+    "docs/registers/evidence/TASK-028-rule-report.md",
+    "docs/registers/evidence/TASK-028-rule-results.md"
+  ],
+  "approval_id": "APR-012",
+  "requirement_ids": [
+    "REQ-013"
+  ],
+  "depends_on": [],
+  "interface_change": "NONE",
+  "tests": [
+    "tests/integration/session-limit.test.ts (in CI)"
+  ],
+  "author": "implementing session 2026-12-29 (harness repository, brave-maxwell-c83e04)",
+  "risks": [
+    "None known: only the test data changes"
+  ],
+  "evidence": [
+    {
+      "kind": "command_output",
+      "ref": "Temporary unit test against src/server/session-limit.ts, 2026-12-30 (not committed)",
+      "environment": "local",
+      "description": "4,000 signed cookies: all accepted as signed, none accepted after the new change of the last character"
+    },
+    {
+      "kind": "command_output",
+      "ref": "CI run 52794660225, attempt 1 (pull request 14)",
+      "environment": "test",
+      "description": "The failure by chance: the forged cookie was accepted. Attempt 2 of the same commit passed"
+    },
+    {
+      "kind": "command_output",
+      "ref": "docs/registers/evidence/TASK-028-rule-report.md, made at 3dbcf85",
+      "environment": "local",
+      "description": "Report of applicable rules, exit code 0. Results file: docs/registers/evidence/TASK-028-rule-results.md"
+    }
+  ]
+}
